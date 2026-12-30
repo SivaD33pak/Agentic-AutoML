@@ -9,7 +9,7 @@ A lightweight, local-first, CPU-capable multi-agent AutoML framework for tabular
 
 - **Supported tasks:** Tabular CSV classification and regression.
 - **Execution model:** Local-first modular monolith (`src/agentic_automl/`), CPU-first operation, free/open-source tooling.
-- **Current foundation status:** Section 02 (**F1**, **F3**, **F2**), **T1.1** (pytest & coverage foundation), **ST1.1** (shared filesystem & integrity primitives), and **D1** (dataset intake, parsing, versioning, request normalization, and deletion lifecycle) are implemented; profiling (`D2`), task/complexity (`D3`), privacy (`D4`), ML, agentic, and UI domains are introduced incrementally.
+- **Current foundation status:** Section 02 (**F1**, **F3**, **F2**), **T1.1** (pytest & coverage foundation), **ST1.1** (shared filesystem & integrity primitives), and **Section 03 (`D1–D4`)** (dataset intake, profiling, task/complexity analysis, and privacy detection/sanitization) are implemented; pipeline/sandbox (`P1–P4`), ML, agentic, memory, and UI domains are introduced incrementally.
 
 ## Repository Structure
 
@@ -21,7 +21,8 @@ A lightweight, local-first, CPU-capable multi-agent AutoML framework for tabular
 │       ├── contracts/         # F3 — Shared Pydantic contracts, IDs, RunContext, envelopes
 │       ├── llm/               # F2 — Local Ollama runtime, readiness, structured outputs, D4 gate
 │       ├── storage/           # ST1.1 — Shared safe path, atomic write, hashing & cleanup primitives
-│       └── data/              # D1 — CSV intake, parsing confirmation, versioning, leases & deletion
+│       ├── data/              # D1–D3 — CSV intake, versioning, profiling, task/complexity analysis
+│       └── privacy/           # D4 — PII detection, protected mappings, local-only LLM gate
 ├── tests/
 │   ├── fixtures/              # Synthetic / anonymized test fixtures & coverage policy
 │   ├── unit/                  # T1 — Isolated unit & component tests (offline, mocked LLM)
@@ -58,7 +59,7 @@ Clone/open the repository root and synchronize the locked environment from `pypr
 python -m uv sync --locked
 ```
 
-This creates `.venv/` and installs runtime and development dependencies (`pydantic`, `pydantic-settings`, `pytest`, `pytest-cov`, `ruff`) reproducibly without paid external services.
+This creates `.venv/` and installs runtime and development dependencies (`pydantic`, `pydantic-settings`, `numpy`, `pandas`, `pytest`, `pytest-cov`, `ruff`) reproducibly without paid external services.
 
 ---
 
@@ -185,6 +186,14 @@ ctx = bootstrap_application(domain_models=registry.models)
 - **Content-identity versioning:** Uses SHA-256 content hashes (independent of filename) to offer reuse on identical bytes and `new_version` vs `create_separate` on colliding dataset names.
 - **Request normalization:** Preserves verbatim `objective_original`, enforces user-confirmed targets for supervised classification/regression, and maps into F3 `DatasetReference` / `BudgetReference` contracts.
 - **Lease & deletion coordination:** Persists exact-version access leases (`AVAILABLE -> DELETION_PENDING -> DELETING -> DELETED`) and a durable deletion journal reconciling `RunLifecycleProvider` (`A1`), `MappingDeletionHandler` (`D4`), and `HistoryAvailabilityHandler` (`E1`).
+
+---
+
+## Dataset Profiling, Task Analysis & Privacy (`D2`, `D3`, `D4`)
+
+- **D2 Dataset Profiling (`agentic_automl.data.profiling`):** Deterministic, read-only profiling using `pandas`/`NumPy` without mutating source CSVs (`Exact` / `Estimated` / `Unavailable` / `Incomplete` accuracy labels, hybrid bounded sampling, IQR outliers, target profiling, and non-proof leakage warnings).
+- **D3 Task Understanding & Complexity (`agentic_automl.data.task_analysis`):** Deterministic-first classification/regression interpretation, target suitability checks, explainable `Low`/`Medium`/`High` complexity classification distinct from planning uncertainty, and a strict `BLOCKED` gate requiring user correction/reassessment before downstream planning (`require_planning_ready(...)`).
+- **D4 Privacy Control & Sanitization (`agentic_automl.privacy`):** Deterministic PII/sensitive-field detection, three-level classification with auditable user overrides, metadata-first sanitization (aliasing, suppression, substitution, aggregation, generalization, exclusion) with local-only protected alias mappings (`ProtectedMappingStore` + D1 deletion integration), local-only MVP destination policy (all external destinations blocked, zero silent fallback), fail-closed validation, safe audit logs, and `D4F2InferenceGate` integration with `F2`.
 
 ---
 
