@@ -13,6 +13,7 @@ dependencies = [
     "pandas>=2.2,<3.0",
     "pydantic>=2.7,<3.0",
     "pydantic-settings>=2.3,<3.0",
+    "scikit-learn>=1.5,<2.0",
 ]
 
 [project.urls]
@@ -39,6 +40,7 @@ markers = [
     "unit: Fast deterministic unit and component tests (no live external services)",
     "integration: Cross-component integration tests",
     "ollama: Integration tests requiring a live local Ollama server (opt-in via --run-ollama)",
+    "docker: Integration tests requiring a live local Docker daemon (opt-in via --run-docker)",
     "slow: Slower resource-bound or concurrency stress tests",
 ]
 

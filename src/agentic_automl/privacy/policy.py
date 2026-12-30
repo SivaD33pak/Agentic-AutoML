@@ -191,7 +191,9 @@ def validate_candidate_context(
 
     # 5. Alias mapping exclusion check.
     if loaded_mapping is not None and (
-        loaded_mapping.mapping_id in combined_text or "alias_to_original" in combined_text
+        loaded_mapping.mapping_id in combined_text
+        or "alias_to_original" in combined_text
+        or "original_to_alias" in combined_text
     ):
         failures.append(
             "Protected alias mapping content or mapping_id leaked into candidate context"
@@ -208,6 +210,7 @@ def validate_candidate_context(
         ) and re.search(
             rf"(?<![A-Za-z0-9_]){re.escape(cls.column_name)}(?![A-Za-z0-9_])",
             combined_text,
+            flags=re.IGNORECASE,
         ):
             exposed_names.append(cls.column_name)
 

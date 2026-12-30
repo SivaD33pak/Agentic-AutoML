@@ -9,7 +9,7 @@ A lightweight, local-first, CPU-capable multi-agent AutoML framework for tabular
 
 - **Supported tasks:** Tabular CSV classification and regression.
 - **Execution model:** Local-first modular monolith (`src/agentic_automl/`), CPU-first operation, free/open-source tooling.
-- **Current foundation status:** Section 02 (**F1**, **F3**, **F2**), **T1.1** (pytest & coverage foundation), **ST1.1** (shared filesystem & integrity primitives), and **Section 03 (`D1–D4`)** (dataset intake, profiling, task/complexity analysis, and privacy detection/sanitization) are implemented; pipeline/sandbox (`P1–P4`), ML, agentic, memory, and UI domains are introduced incrementally.
+- **Current foundation status:** Section 02 (**F1**, **F3**, **F2**), **T1.1** (pytest & coverage foundation), **ST1.1** (shared filesystem & integrity primitives), Section 03 (**D1–D4**), and **Section 05 (`P1–P4`)** (pipeline registry, dynamic preprocessing, unfitted pipeline assembly, independent validator, and Docker sandbox) are implemented; ML (`M1–M5`), agentic (`A1–A4`), memory (`E1–E3`), and UI (`S1–S3`) domains are introduced incrementally.
 
 ## Repository Structure
 
@@ -22,7 +22,11 @@ A lightweight, local-first, CPU-capable multi-agent AutoML framework for tabular
 │       ├── llm/               # F2 — Local Ollama runtime, readiness, structured outputs, D4 gate
 │       ├── storage/           # ST1.1 — Shared safe path, atomic write, hashing & cleanup primitives
 │       ├── data/              # D1–D3 — CSV intake, versioning, profiling, task/complexity analysis
-│       └── privacy/           # D4 — PII detection, protected mappings, local-only LLM gate
+│       ├── privacy/           # D4 — PII detection, protected mappings, local-only LLM gate
+│       ├── pipelines/         # P1–P3 — Curated component registry, preprocessing & sklearn assembly
+│       └── sandbox/           # P4 — Independent artifact validator, policy & Docker sandbox
+├── docker/
+│   └── sandbox.Dockerfile     # Prebuilt non-root runtime image for Option A sandbox execution
 ├── tests/
 │   ├── fixtures/              # Synthetic / anonymized test fixtures & coverage policy
 │   ├── unit/                  # T1 — Isolated unit & component tests (offline, mocked LLM)
@@ -59,7 +63,7 @@ Clone/open the repository root and synchronize the locked environment from `pypr
 python -m uv sync --locked
 ```
 
-This creates `.venv/` and installs runtime and development dependencies (`pydantic`, `pydantic-settings`, `numpy`, `pandas`, `pytest`, `pytest-cov`, `ruff`) reproducibly without paid external services.
+This creates `.venv/` and installs runtime and development dependencies (`pydantic`, `pydantic-settings`, `numpy`, `pandas`, `scikit-learn`, `pytest`, `pytest-cov`, `ruff`) reproducibly without paid external services.
 
 ---
 
@@ -197,6 +201,26 @@ ctx = bootstrap_application(domain_models=registry.models)
 
 ---
 
+## Dynamic Pipelines & Controlled Sandbox (`P1–P4`)
+
+- **P1 Pipeline Specification & Component Registry (`agentic_automl.pipelines`):** Versioned sequential tabular specification (`PipelineSpecification`, `spec_version = "1.0"`) backed by a curated allowlist of 28 built-in components (`registry_version = "p1-1.0"`): numerical/categorical imputers, scalers, one-hot/ordinal encoders, `VarianceThreshold`/`SelectKBest` selectors, and 16 classification/regression estimators. Rejects arbitrary Python, dynamic installs, general DAGs, and dynamically composed Voting/Stacking ensembles.
+- **P2 Dynamic Preprocessing (`agentic_automl.pipelines.preprocessing`):** Consumes D2 schema/column metadata and validated P1 specs to build unfitted `ColumnTransformer` branches and optional post-transform feature selection; rejects unmapped or type-incompatible columns without silent drops.
+- **P3 Model Pipeline Assembly (`agentic_automl.pipelines.assembly`):** Composes unfitted P2 preprocessing (or `"passthrough"` when disabled) with a fresh P1 estimator instance in a standard `sklearn.pipeline.Pipeline` with canonical provenance hashes.
+- **P4 Validation & Docker Sandbox (`agentic_automl.sandbox`):** Independently validates assembled artifacts, enforces fail-closed security and detectable ML execution-integrity policies, and runs the fixed Option A worker (`python -m agentic_automl.sandbox.worker_entry`) inside a prebuilt Docker container (`docker/sandbox.Dockerfile`) with `--network=none`, non-root user (`10001:10001`), `--read-only` rootfs, `--cap-drop=ALL`, `--security-opt=no-new-privileges:true`, least-privilege mounts, bounded sanitized logs, and explicit CPU/memory/disk/PIDs/wall-clock limits.
+
+### Docker Sandbox Setup & Explicit Limitations
+
+Build the prebuilt Option A sandbox image locally (requires Docker Desktop / Docker Engine running):
+
+```powershell
+docker build -f docker/sandbox.Dockerfile -t agentic-automl-sandbox:latest .
+python -m uv run pytest --run-docker -m docker -v
+```
+
+> **Docker Isolation Limitations:** Docker containers share the host OS kernel and serve as a practical local process, filesystem, network, and resource containment layer for structured P1–P3 pipeline artifacts. Docker is **not** an absolute security boundary or certification for hostile multi-tenant workloads.
+
+---
+
 ## Startup Check, Testing & Coverage (`T1.1`)
 
 Run the isolated foundational startup check:
@@ -213,8 +237,8 @@ Run the automated offline test suite, coverage check (80% target), and linter:
 
 ```powershell
 python -m uv run ruff check src tests
-python -m uv run pytest -v -m "not ollama"
-python -m uv run pytest --cov=agentic_automl --cov-report=term-missing --cov-fail-under=80 -m "not ollama"
+python -m uv run pytest -v -m "not ollama and not docker"
+python -m uv run pytest --cov=agentic_automl --cov-report=term-missing --cov-fail-under=80 -m "not ollama and not docker"
 ```
 
 Run the live local Ollama integration test (requires Ollama running locally with the configured model pulled, e.g. `ollama pull qwen2.5:3b`):

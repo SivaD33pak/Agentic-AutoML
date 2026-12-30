@@ -34,20 +34,31 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=False,
         help="Run live local Ollama integration tests marked with @pytest.mark.ollama.",
     )
+    parser.addoption(
+        "--run-docker",
+        action="store_true",
+        default=False,
+        help="Run live local Docker sandbox tests marked with @pytest.mark.docker.",
+    )
 
 
 def pytest_collection_modifyitems(
     config: pytest.Config, items: list[pytest.Item]
 ) -> None:
-    """Skip @pytest.mark.ollama tests unless --run-ollama is explicitly supplied."""
-    if config.getoption("--run-ollama"):
-        return
+    """Skip @pytest.mark.ollama and @pytest.mark.docker unless their flags are supplied."""
+    run_ollama = config.getoption("--run-ollama")
+    run_docker = config.getoption("--run-docker")
     skip_ollama = pytest.mark.skip(
         reason="Requires live local Ollama service (pass --run-ollama to run)."
     )
+    skip_docker = pytest.mark.skip(
+        reason="Requires live local Docker daemon (pass --run-docker to run)."
+    )
     for item in items:
-        if "ollama" in item.keywords:
+        if not run_ollama and "ollama" in item.keywords:
             item.add_marker(skip_ollama)
+        if not run_docker and "docker" in item.keywords:
+            item.add_marker(skip_docker)
 
 
 @pytest.fixture(autouse=True)
