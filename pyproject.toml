@@ -23,6 +23,7 @@ agentic-automl = "agentic_automl.__main__:main"
 [dependency-groups]
 dev = [
     "pytest>=8.0,<9.0",
+    "pytest-cov>=5.0,<7.0",
     "ruff>=0.6,<1.0",
 ]
 
@@ -31,7 +32,26 @@ packages = ["src/agentic_automl"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra"
+addopts = "-ra --strict-markers"
+markers = [
+    "unit: Fast deterministic unit and component tests (no live external services)",
+    "integration: Cross-component integration tests",
+    "ollama: Integration tests requiring a live local Ollama server (opt-in via --run-ollama)",
+    "slow: Slower resource-bound or concurrency stress tests",
+]
+
+[tool.coverage.run]
+source = ["agentic_automl"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "pragma: no cover",
+    "raise NotImplementedError",
+    "@abstractmethod",
+]
 
 [tool.ruff]
 target-version = "py311"

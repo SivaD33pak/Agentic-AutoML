@@ -163,3 +163,21 @@ def test_logical_identity_remains_stable_in_correlation_context() -> None:
     with pytest.raises(ValidationError):
         ctx.task_id = "task_plan_02"  # type: ignore[misc]
     assert ctx.task_id == "task_plan_01"
+
+
+def test_compound_sensitive_keys_rejected_while_benign_token_telemetry_allowed() -> None:
+    from agentic_automl.contracts.metadata import freeze_safe_mapping
+
+    for bad_key in ("llm_api_key", "rsa_private_key", "sample_raw_rows", "user_access_key"):
+        with pytest.raises(ValueError, match="Sensitive metadata key"):
+            freeze_safe_mapping({bad_key: "value"})
+
+    safe = freeze_safe_mapping(
+        {
+            "prompt_tokens": 120,
+            "completion_tokens": 45,
+            "total_tokens": 165,
+            "token_count": 165,
+        }
+    )
+    assert safe["total_tokens"] == 165

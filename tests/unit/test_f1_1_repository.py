@@ -24,7 +24,7 @@ def test_required_repository_files_exist() -> None:
 def test_no_unrequested_empty_domain_placeholder_packages() -> None:
     src_pkg = REPO_ROOT / "src" / "agentic_automl"
     children = {p.name for p in src_pkg.iterdir() if p.is_dir() and p.name != "__pycache__"}
-    assert children == {"config", "contracts"}
+    assert children == {"config", "contracts", "llm"}
     for child in children:
         pkg_dir = src_pkg / child
         impl_files = [

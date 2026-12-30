@@ -9,7 +9,7 @@ A lightweight, local-first, CPU-capable multi-agent AutoML framework for tabular
 
 - **Supported tasks:** Tabular CSV classification and regression.
 - **Execution model:** Local-first modular monolith (`src/agentic_automl/`), CPU-first operation, free/open-source tooling.
-- **Current foundation status:** Section 02 / **F1 (Project Structure & Configuration)** and **F3 (Shared Contracts & Execution Context)** are implemented; higher-level LLM, ML, agentic, privacy, and UI domains are introduced incrementally.
+- **Current foundation status:** Section 02 (**F1**, **F3**, **F2**) and **T1.1** (pytest & coverage foundation) are implemented; higher-level data, privacy, ML, agentic, and UI domains are introduced incrementally.
 
 ## Repository Structure
 
@@ -18,11 +18,12 @@ A lightweight, local-first, CPU-capable multi-agent AutoML framework for tabular
 ├── src/
 │   └── agentic_automl/
 │       ├── config/            # F1 — Shared config, workspace, logging & bootstrap
-│       └── contracts/         # F3 — Shared Pydantic contracts, IDs, RunContext, envelopes
+│       ├── contracts/         # F3 — Shared Pydantic contracts, IDs, RunContext, envelopes
+│       └── llm/               # F2 — Local Ollama runtime, readiness, structured outputs, D4 gate
 ├── tests/
-│   ├── fixtures/              # Synthetic / anonymized test fixtures (policy only until needed)
-│   ├── unit/                  # Isolated unit & component tests
-│   └── integration/           # End-to-end & CLI integration tests
+│   ├── fixtures/              # Synthetic / anonymized test fixtures & coverage policy
+│   ├── unit/                  # T1 — Isolated unit & component tests (offline, mocked LLM)
+│   └── integration/           # T2 — Cross-component & opt-in live Ollama tests
 ├── pyproject.toml
 ├── uv.lock
 ├── .env.example
@@ -55,7 +56,7 @@ Clone/open the repository root and synchronize the locked environment from `pypr
 python -m uv sync --locked
 ```
 
-This creates `.venv/` and installs runtime and development dependencies (`pydantic`, `pydantic-settings`, `pytest`, `ruff`) reproducibly without paid external services.
+This creates `.venv/` and installs runtime and development dependencies (`pydantic`, `pydantic-settings`, `pytest`, `pytest-cov`, `ruff`) reproducibly without paid external services.
 
 ---
 
@@ -131,7 +132,31 @@ ctx = bootstrap_application(domain_models=registry.models)
 
 ---
 
-## Startup Check, Testing & Linting
+## Local LLM Runtime (`F2`)
+
+`agentic_automl.llm` provides the application-level `LLMProvider` abstraction and the sole MVP provider adapter (`OllamaProvider`), communicating over a **loopback-only** local Ollama REST endpoint (`http://127.0.0.1:11434`).
+
+- **Non-blocking startup:** `check_startup_llm_readiness(...)` reports `RuntimeStatus` and `ModelAvailability` as distinct states without blocking non-LLM startup or auto-pulling missing models.
+- **Initial model candidate:** `qwen2.5:3b` is configured as the initial candidate pending hardware, structured-output reliability, and speed benchmarking on your local machine—not a permanent architectural lock-in.
+- **Privacy & bounds:** Dataset-derived requests lacking `D4` approval (`APPROVED` or `REDACTED_APPROVED`) are rejected before inference (`F2.PRIVACY_GATE_REJECTED`); oversized contexts are rejected without truncation; default concurrency is `1` with bounded queueing and at most `1` transient retry.
+
+### LLM Configuration (`AGENTIC_AUTOML_LLM_*`)
+
+| Variable | Default | Description |
+|---|---|---|
+| `AGENTIC_AUTOML_LLM_PROVIDER` | `ollama` | Sole MVP provider |
+| `AGENTIC_AUTOML_LLM_ENDPOINT` | `http://127.0.0.1:11434` | Loopback-only Ollama URL (`127.0.0.1`, `localhost`, `::1`) |
+| `AGENTIC_AUTOML_LLM_MODEL_NAME` | `qwen2.5:3b` | Configured Ollama model tag (candidate pending benchmark) |
+| `AGENTIC_AUTOML_LLM_CONNECT_TIMEOUT_SECONDS` | `3.0` | Connection/probe timeout |
+| `AGENTIC_AUTOML_LLM_INFERENCE_TIMEOUT_SECONDS` | `60.0` | Per-call inference timeout ceiling |
+| `AGENTIC_AUTOML_LLM_MAX_RETRIES` | `1` | Max transient provider retries (`0` or `1`) |
+| `AGENTIC_AUTOML_LLM_MAX_CONCURRENT_REQUESTS` | `1` | Active local inference slots |
+| `AGENTIC_AUTOML_LLM_MAX_QUEUE_SIZE` | `4` | Bounded queue capacity before capacity rejection |
+| `AGENTIC_AUTOML_LLM_CONTEXT_WINDOW_TOKENS` | `8192` | Context budget; oversized prompts fail without truncation |
+
+---
+
+## Startup Check, Testing & Coverage (`T1.1`)
 
 Run the isolated foundational startup check:
 
@@ -143,11 +168,19 @@ python -m uv run agentic-automl --check
 Remove-Item -Recurse -Force $tmp
 ```
 
-Run the automated test suite and linter:
+Run the automated offline test suite, coverage check (80% target), and linter:
 
 ```powershell
-python -m uv run pytest -v
 python -m uv run ruff check src tests
+python -m uv run pytest -v -m "not ollama"
+python -m uv run pytest --cov=agentic_automl --cov-report=term-missing --cov-fail-under=80 -m "not ollama"
+```
+
+Run the live local Ollama integration test (requires Ollama running locally with the configured model pulled, e.g. `ollama pull qwen2.5:3b`):
+
+```powershell
+ollama list
+python -m uv run pytest --run-ollama -m ollama -v
 ```
 
 ---
@@ -155,6 +188,7 @@ python -m uv run ruff check src tests
 ## Troubleshooting
 
 - **`uv : The term 'uv' is not recognized`**: Run `python -m uv ...` or add Python's user `Scripts` directory to `PATH`.
+- **`F2.RUNTIME_UNAVAILABLE` or `F2.MODEL_UNAVAILABLE`**: Start your local Ollama runtime (`ollama serve` / Ollama Desktop) and verify the configured model appears in `ollama list` (pull manually with `ollama pull <model>` if missing; the app never auto-pulls).
 - **`Testing environment cannot use the default development workspace`**: In `testing` mode, always set `AGENTIC_AUTOML_WORKSPACE_ROOT` to an isolated temporary directory (or use `create_test_settings(tmp_path)`).
-- **`Invalid application configuration`**: Check the reported field name and constraints (for example, `log_level` must be a valid Python log level and `log_file_name` must not contain path separators or `..`).
+- **`Invalid application configuration`**: Check the reported field name and constraints (for example, `log_level` must be a valid Python log level, `log_file_name` must not contain path separators or `..`, and `AGENTIC_AUTOML_LLM_ENDPOINT` must use a loopback host).
 - **Clean re-sync fails (`uv sync --locked`)**: Ensure `pyproject.toml` and `uv.lock` are in sync; run `python -m uv lock` only when intentionally updating dependencies.

@@ -34,24 +34,26 @@ _SCHEMA_VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+(?:\.[0-9]+)?$")
 _PRODUCER_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9._:/-]{0,127}$")
 _LOGICAL_LOCATOR_RE = re.compile(r"^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$")
 
-_SENSITIVE_KEY_EXACT_OR_TOKENS = frozenset(
+_SENSITIVE_KEY_EXACT = frozenset(
     {
         "password",
         "passwd",
         "secret",
-        "api_key",
         "apikey",
         "credential",
         "credentials",
-        "private_key",
         "authorization",
-        "access_key",
-        "raw_rows",
-        "dataset_rows",
-        "raw_records",
-        "pii_values",
         "ssn",
     }
+)
+_SENSITIVE_KEY_PHRASES = (
+    "api_key",
+    "private_key",
+    "access_key",
+    "raw_rows",
+    "dataset_rows",
+    "raw_records",
+    "pii_values",
 )
 _BENIGN_TOKEN_KEYS = frozenset(
     {
@@ -144,10 +146,11 @@ def is_sensitive_key(key: str) -> bool:
     normalized = key.strip().lower()
     if normalized in _BENIGN_TOKEN_KEYS:
         return False
-    if normalized in _SENSITIVE_KEY_EXACT_OR_TOKENS:
+    underscored = re.sub(r"[.-]+", "_", normalized)
+    parts = [part for part in underscored.split("_") if part]
+    if any(part in _SENSITIVE_KEY_EXACT for part in parts):
         return True
-    parts = [part for part in re.split(r"[._-]+", normalized) if part]
-    if any(part in _SENSITIVE_KEY_EXACT_OR_TOKENS for part in parts):
+    if any(re.search(rf"(?:^|_){phrase}(?:$|_)", underscored) for phrase in _SENSITIVE_KEY_PHRASES):
         return True
     return bool("token" in parts and normalized not in _BENIGN_TOKEN_KEYS)
 
