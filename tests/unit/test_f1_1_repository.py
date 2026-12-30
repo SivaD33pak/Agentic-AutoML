@@ -24,7 +24,15 @@ def test_required_repository_files_exist() -> None:
 def test_no_unrequested_empty_domain_placeholder_packages() -> None:
     src_pkg = REPO_ROOT / "src" / "agentic_automl"
     children = {p.name for p in src_pkg.iterdir() if p.is_dir() and p.name != "__pycache__"}
-    assert children == {"config"}
+    assert children == {"config", "contracts"}
+    for child in children:
+        pkg_dir = src_pkg / child
+        impl_files = [
+            f
+            for f in pkg_dir.iterdir()
+            if f.is_file() and f.suffix == ".py" and f.name != "__init__.py"
+        ]
+        assert impl_files, f"Domain package '{child}' must not be an empty placeholder"
 
 
 def test_gitignore_excludes_sensitive_and_runtime_paths() -> None:

@@ -9,7 +9,7 @@ A lightweight, local-first, CPU-capable multi-agent AutoML framework for tabular
 
 - **Supported tasks:** Tabular CSV classification and regression.
 - **Execution model:** Local-first modular monolith (`src/agentic_automl/`), CPU-first operation, free/open-source tooling.
-- **Current foundation status:** Section 02 / **F1 (Project Structure & Configuration)** is implemented; higher-level ML, agentic, privacy, and UI domains are introduced incrementally.
+- **Current foundation status:** Section 02 / **F1 (Project Structure & Configuration)** and **F3 (Shared Contracts & Execution Context)** are implemented; higher-level LLM, ML, agentic, privacy, and UI domains are introduced incrementally.
 
 ## Repository Structure
 
@@ -17,7 +17,8 @@ A lightweight, local-first, CPU-capable multi-agent AutoML framework for tabular
 .
 ├── src/
 │   └── agentic_automl/
-│       └── config/            # F1 — Shared config, workspace, logging & bootstrap
+│       ├── config/            # F1 — Shared config, workspace, logging & bootstrap
+│       └── contracts/         # F3 — Shared Pydantic contracts, IDs, RunContext, envelopes
 ├── tests/
 │   ├── fixtures/              # Synthetic / anonymized test fixtures (policy only until needed)
 │   ├── unit/                  # Isolated unit & component tests
@@ -116,6 +117,17 @@ ctx = bootstrap_application(domain_models=registry.models)
   - Isolates temporary files and test logs under pytest `tmp_path`.
 
 > **Boundary note:** F1 path helpers prevent unintended path traversal inside managed directories, but F1 is not a security sandbox. Sandboxed execution enforcement belongs to `P4`.
+
+---
+
+## Shared Contracts (`F3`)
+
+`agentic_automl.contracts` provides lightweight, versioned Pydantic contracts (`schema_version = "1.0"`) for cross-domain exchange without introducing a shared mutable context, central ID service, event bus, or persistence layer:
+
+- **Composition over inheritance:** Domain schemas compose `ContractMetadata`, typed identifiers (`RunId`, `TaskId`, `PlanId`, `CandidateId`, `ExperimentId`, `ArtifactId`, `RequestId`, `CorrelationId`, `SnapshotId`), `ErrorInfo`, `RunEvent`, and `ArtifactReference` while retaining full ownership of their detailed schemas.
+- **Identifier ownership:** F3 validates format/safety invariants at boundaries; owning components generate IDs (`A1` for run/task/snapshot/request/correlation, `A2` for plan, `E1` for experiment, `S3` for artifact).
+- **Immutable `RunContextSnapshot` progression:** `RunContext` and `RunContextSnapshot` freeze nested metadata (`MappingProxyType` + `tuple`) and reject raw dataset rows, secrets, or unrestricted paths. `A1` advances context using `derive_next_snapshot(...)` and verifies chains with `verify_snapshot_lineage(...)`.
+- **JSON boundary validation:** `serialize_contract_json(...)` and `deserialize_contract_json(...)` enforce UTC-aware timestamps and explicitly reject unsupported schema versions (`UnsupportedContractVersionError`).
 
 ---
 
