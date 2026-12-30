@@ -9,7 +9,7 @@ A lightweight, local-first, CPU-capable multi-agent AutoML framework for tabular
 
 - **Supported tasks:** Tabular CSV classification and regression.
 - **Execution model:** Local-first modular monolith (`src/agentic_automl/`), CPU-first operation, free/open-source tooling.
-- **Current foundation status:** Section 02 (**F1**, **F3**, **F2**) and **T1.1** (pytest & coverage foundation) are implemented; higher-level data, privacy, ML, agentic, and UI domains are introduced incrementally.
+- **Current foundation status:** Section 02 (**F1**, **F3**, **F2**), **T1.1** (pytest & coverage foundation), and **ST1.1** (shared filesystem & integrity primitives) are implemented; higher-level data, privacy, ML, agentic, and UI domains are introduced incrementally.
 
 ## Repository Structure
 
@@ -19,7 +19,8 @@ A lightweight, local-first, CPU-capable multi-agent AutoML framework for tabular
 │   └── agentic_automl/
 │       ├── config/            # F1 — Shared config, workspace, logging & bootstrap
 │       ├── contracts/         # F3 — Shared Pydantic contracts, IDs, RunContext, envelopes
-│       └── llm/               # F2 — Local Ollama runtime, readiness, structured outputs, D4 gate
+│       ├── llm/               # F2 — Local Ollama runtime, readiness, structured outputs, D4 gate
+│       └── storage/           # ST1.1 — Shared safe path, atomic write, hashing & cleanup primitives
 ├── tests/
 │   ├── fixtures/              # Synthetic / anonymized test fixtures & coverage policy
 │   ├── unit/                  # T1 — Isolated unit & component tests (offline, mocked LLM)
@@ -153,6 +154,24 @@ ctx = bootstrap_application(domain_models=registry.models)
 | `AGENTIC_AUTOML_LLM_MAX_CONCURRENT_REQUESTS` | `1` | Active local inference slots |
 | `AGENTIC_AUTOML_LLM_MAX_QUEUE_SIZE` | `4` | Bounded queue capacity before capacity rejection |
 | `AGENTIC_AUTOML_LLM_CONTEXT_WINDOW_TOKENS` | `8192` | Context budget; oversized prompts fail without truncation |
+
+---
+
+## Shared Storage Primitives (`ST1.1`)
+
+`agentic_automl.storage` provides reusable, low-level local filesystem and integrity helpers consumed by domain-owned adapters (`D1` datasets, `D4` privacy mappings, `E1` history, `P4` temporary workspaces, `S3` artifacts) without taking over domain policies, leases, or lifecycle decisions:
+
+- **Workspace-confined paths & directory creation:** `resolve_safe_path`, `validate_managed_path`, `ensure_directory`, and `to_logical_locator` build on `ManagedWorkspace` and reject path traversal, symlinks, and directory junctions.
+- **Streaming SHA-256 & integrity verification:** `sha256_bytes`, `sha256_stream`, `compute_file_sha256`, and `verify_file_integrity` hash in bounded chunks and compare digests in constant time.
+- **Atomic single-file writes & recovery:** `atomic_write_stream`, `atomic_write_bytes`, `atomic_write_text`, `atomic_copy_file`, and `cleanup_interrupted_temp_files` stage writes in `.st1_tmp_*.tmp` sibling files, flush/`fsync`, verify read-back integrity, and promote via `os.replace`.
+- **Bounded retries & safe cleanup:** `run_with_bounded_retry`, `safe_delete_file`, and `safe_delete_directory` classify OS failures into structured `StorageOutcome` / F3 `ErrorInfo` results without false completion.
+
+### Platform & Security Limitations (Windows & Linux)
+
+- **Single-file atomicity only:** `os.replace` updates one file path atomically; it is **not** a transaction across multiple files, SQLite metadata, or domain boundaries.
+- **Durability differences:** On POSIX, ST1 attempts file `os.fsync` and parent-directory `fsync` where supported by the filesystem. On Windows, Python does not support parent-directory `fsync`, and transient file locks (such as antivirus scanners or open handles) may temporarily block `os.replace` or `unlink` until bounded retries succeed or exhaust.
+- **Permissions are not encryption:** Owner-only permissions (`0o700`/`0o600` on POSIX; user-account NTFS ACLs on Windows) restrict casual local access but do not encrypt data at rest or protect against privileged host users or a compromised host.
+- **Not a sandbox or encryption layer:** SHA-256 verifies integrity only, and ST1 path helpers are not an execution sandbox (`P4` owns sandboxing).
 
 ---
 
