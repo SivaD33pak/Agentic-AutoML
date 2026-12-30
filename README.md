@@ -9,7 +9,7 @@ A lightweight, local-first, CPU-capable multi-agent AutoML framework for tabular
 
 - **Supported tasks:** Tabular CSV classification and regression.
 - **Execution model:** Local-first modular monolith (`src/agentic_automl/`), CPU-first operation, free/open-source tooling.
-- **Current foundation status:** Section 02 (**F1**, **F3**, **F2**), **T1.1** (pytest & coverage foundation), and **ST1.1** (shared filesystem & integrity primitives) are implemented; higher-level data, privacy, ML, agentic, and UI domains are introduced incrementally.
+- **Current foundation status:** Section 02 (**F1**, **F3**, **F2**), **T1.1** (pytest & coverage foundation), **ST1.1** (shared filesystem & integrity primitives), and **D1** (dataset intake, parsing, versioning, request normalization, and deletion lifecycle) are implemented; profiling (`D2`), task/complexity (`D3`), privacy (`D4`), ML, agentic, and UI domains are introduced incrementally.
 
 ## Repository Structure
 
@@ -20,7 +20,8 @@ A lightweight, local-first, CPU-capable multi-agent AutoML framework for tabular
 │       ├── config/            # F1 — Shared config, workspace, logging & bootstrap
 │       ├── contracts/         # F3 — Shared Pydantic contracts, IDs, RunContext, envelopes
 │       ├── llm/               # F2 — Local Ollama runtime, readiness, structured outputs, D4 gate
-│       └── storage/           # ST1.1 — Shared safe path, atomic write, hashing & cleanup primitives
+│       ├── storage/           # ST1.1 — Shared safe path, atomic write, hashing & cleanup primitives
+│       └── data/              # D1 — CSV intake, parsing confirmation, versioning, leases & deletion
 ├── tests/
 │   ├── fixtures/              # Synthetic / anonymized test fixtures & coverage policy
 │   ├── unit/                  # T1 — Isolated unit & component tests (offline, mocked LLM)
@@ -172,6 +173,18 @@ ctx = bootstrap_application(domain_models=registry.models)
 - **Durability differences:** On POSIX, ST1 attempts file `os.fsync` and parent-directory `fsync` where supported by the filesystem. On Windows, Python does not support parent-directory `fsync`, and transient file locks (such as antivirus scanners or open handles) may temporarily block `os.replace` or `unlink` until bounded retries succeed or exhaust.
 - **Permissions are not encryption:** Owner-only permissions (`0o700`/`0o600` on POSIX; user-account NTFS ACLs on Windows) restrict casual local access but do not encrypt data at rest or protect against privileged host users or a compromised host.
 - **Not a sandbox or encryption layer:** SHA-256 verifies integrity only, and ST1 path helpers are not an execution sandbox (`P4` owns sandboxing).
+
+---
+
+## Dataset Intake & Lifecycle (`D1`)
+
+`agentic_automl.data` (`D1`) handles deterministic CSV dataset intake, structural validation, and lifecycle coordination:
+
+- **Configurable limits (`DataIntakeSettings`):** Composes with F1 `SettingsRegistry` (`AGENTIC_AUTOML_DATA_*`) to enforce file size, row count, column count, and supported `.csv` extensions before expensive processing.
+- **Ambiguity-only CSV parsing:** Automatically detects encoding, delimiter, and header presence; requests user confirmation only when uncertain and assigns temporary `col_0..` names for headerless files without consuming row 0.
+- **Content-identity versioning:** Uses SHA-256 content hashes (independent of filename) to offer reuse on identical bytes and `new_version` vs `create_separate` on colliding dataset names.
+- **Request normalization:** Preserves verbatim `objective_original`, enforces user-confirmed targets for supervised classification/regression, and maps into F3 `DatasetReference` / `BudgetReference` contracts.
+- **Lease & deletion coordination:** Persists exact-version access leases (`AVAILABLE -> DELETION_PENDING -> DELETING -> DELETED`) and a durable deletion journal reconciling `RunLifecycleProvider` (`A1`), `MappingDeletionHandler` (`D4`), and `HistoryAvailabilityHandler` (`E1`).
 
 ---
 

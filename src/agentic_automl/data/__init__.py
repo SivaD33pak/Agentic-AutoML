@@ -1,0 +1,96 @@
+"""D1 User Requirements & Dataset Input for Agentic AutoML (XIV-20 / XIV-24–XIV-28).
+
+D1 owns deterministic CSV intake, structural validation, parsing detection/confirmation,
+content-identity duplicate & version lifecycle, verbatim objective capture, user-confirmed
+target selection, F3 normalized request mapping, and dataset lease/deletion coordination.
+"""
+
+from agentic_automl.data.parsing import (
+    detect_csv_parsing,
+    sanitize_filename,
+    validate_csv_structure,
+)
+from agentic_automl.data.repository import (
+    DatasetManager,
+    ExecutionTerminator,
+    HistoryAvailabilityHandler,
+    MappingDeletionHandler,
+    RunLifecycleProvider,
+)
+from agentic_automl.data.requests import (
+    build_normalized_request,
+    detect_objective_task_hint,
+)
+from agentic_automl.data.schemas import (
+    AmbiguityKind,
+    ConfirmationProvenance,
+    DataError,
+    DataErrorCode,
+    DatasetAccessLease,
+    DatasetLifecycleState,
+    DatasetRecord,
+    DatasetVersionRecord,
+    DecisionSource,
+    DeletionAckResult,
+    DeletionJournalEntry,
+    DeletionScope,
+    DuplicateResolutionAction,
+    DuplicateResolutionChoice,
+    ExternalAckStatus,
+    IntakeResult,
+    IntakeSourceKind,
+    LeaseStatus,
+    NormalizedUserRequest,
+    ParsingConfirmation,
+    ParsingDetectionResult,
+    ParsingMetadata,
+    ResourcePreferences,
+    RetentionPolicy,
+    RunLivenessState,
+    SupportedTaskHint,
+    TargetSuggestion,
+    make_data_error,
+)
+from agentic_automl.data.settings import DataIntakeSettings
+
+__all__ = [
+    "AmbiguityKind",
+    "ConfirmationProvenance",
+    "DataError",
+    "DataErrorCode",
+    "DataIntakeSettings",
+    "DatasetAccessLease",
+    "DatasetLifecycleState",
+    "DatasetManager",
+    "DatasetRecord",
+    "DatasetVersionRecord",
+    "DecisionSource",
+    "DeletionAckResult",
+    "DeletionJournalEntry",
+    "DeletionScope",
+    "DuplicateResolutionAction",
+    "DuplicateResolutionChoice",
+    "ExecutionTerminator",
+    "ExternalAckStatus",
+    "HistoryAvailabilityHandler",
+    "IntakeResult",
+    "IntakeSourceKind",
+    "LeaseStatus",
+    "MappingDeletionHandler",
+    "NormalizedUserRequest",
+    "ParsingConfirmation",
+    "ParsingDetectionResult",
+    "ParsingMetadata",
+    "ResourcePreferences",
+    "RetentionPolicy",
+    "RunLifecycleProvider",
+    "RunLivenessState",
+    "SupportedTaskHint",
+    "TargetSuggestion",
+    "build_normalized_request",
+    "detect_csv_parsing",
+    "detect_objective_task_hint",
+    "make_data_error",
+    "sanitize_filename",
+    "validate_csv_structure",
+]
