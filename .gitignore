@@ -1,0 +1,43 @@
+# Local secrets and environment overrides
+.env
+.env.*
+!.env.example
+
+# Python and uv artifacts
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Managed local workspace, private datasets, and generated outputs
+workspace/
+datasets/
+artifacts/
+experiments/
+logs/
+temp/
+*.log
+*.sqlite
+*.sqlite3
+*.db
+*.csv
+*.parquet
+*.pkl
+*.joblib
+
+# OS and editor metadata
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local-only governance and planning documents (not pushed to GitHub)
+00. System Architecture & Project Governance/
