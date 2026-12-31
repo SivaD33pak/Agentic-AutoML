@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import time
 from pathlib import Path
 from typing import Any
 
+import joblib
 import pandas as pd
 
 from agentic_automl.contracts import ErrorCategory
@@ -40,6 +42,7 @@ def execute_m1_training_in_sandbox(
     job_config_path: Path | None,
     dataset_profile: DatasetProfile,
     task_assessment: TaskUnderstandingAssessment,
+    output_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Execute M1 training/evaluation using the exact in-memory P3/P4 pipeline object."""
     started = time.monotonic()
@@ -75,12 +78,23 @@ def execute_m1_training_in_sandbox(
     executor = TrainingExecutor()
     if job.evaluation_scope == EvaluationScope.FINAL_TEST:
         try:
-            final_res = executor.execute_final_test(
+            final_res, fitted_pipe = executor.execute_final_test_with_pipeline(
                 job,
                 assembled=assembled,
                 df=df,
                 task_assessment=task_assessment,
             )
+            if job.persist_finalized_pipeline and output_dir is not None:
+                output_dir.mkdir(parents=True, exist_ok=True)
+                pipe_path = output_dir / "finalized_pipeline.joblib"
+                joblib.dump(fitted_pipe, pipe_path, compress=3)
+                digest = hashlib.sha256(pipe_path.read_bytes()).hexdigest()
+                final_res = final_res.model_copy(
+                    update={
+                        "finalized_pipeline_relpath": "finalized_pipeline.joblib",
+                        "finalized_pipeline_sha256": digest,
+                    }
+                )
             return {
                 "status": "succeeded",
                 "mode": "m1_train",

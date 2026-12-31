@@ -338,6 +338,7 @@ class TrainingJobRequest(BaseModel):
     dataset_delimiter: str = Field(default=",", min_length=1, max_length=1)
     dataset_encoding: str = Field(default="utf-8", min_length=1, max_length=64)
     dataset_has_header: bool = True
+    persist_finalized_pipeline: bool = False
 
     @model_validator(mode="after")
     def _validate_job_invariants(self) -> TrainingJobRequest:
@@ -445,6 +446,8 @@ class FinalTestEvaluationResult(BaseModel):
     duration_seconds: float = Field(default=0.0, ge=0.0)
     same_pipeline_object_verified: bool = False
     environment_versions: dict[str, str] = Field(default_factory=dict)
+    finalized_pipeline_relpath: str | None = None
+    finalized_pipeline_sha256: str | None = None
     error: ErrorInfo | None = None
     created_at: UtcDatetime = Field(default_factory=utc_now)
 

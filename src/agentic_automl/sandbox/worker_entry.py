@@ -101,6 +101,7 @@ def run_worker(
         job_config_path=job_config_path,
         dataset_profile=profile,
         task_assessment=task,
+        output_dir=output_path.parent,
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")

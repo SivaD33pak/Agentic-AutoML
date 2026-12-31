@@ -21,6 +21,8 @@ htmlcov/
 workspace/
 datasets/
 artifacts/
+!src/agentic_automl/artifacts/
+!src/agentic_automl/artifacts/**
 experiments/
 logs/
 temp/

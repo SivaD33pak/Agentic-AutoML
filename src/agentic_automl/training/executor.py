@@ -347,15 +347,15 @@ class TrainingExecutor:
         )
         return result, fitted_dev_pipe
 
-    def execute_final_test(
+    def execute_final_test_with_pipeline(
         self,
         job: TrainingJobRequest,
         *,
         assembled: AssembledPipelineArtifact,
         df: pd.DataFrame,
         task_assessment: TaskUnderstandingAssessment | None = None,
-    ) -> FinalTestEvaluationResult:
-        """Fit on development partition and evaluate ONCE on M3-authorized untouched final test."""
+    ) -> tuple[FinalTestEvaluationResult, Pipeline]:
+        """Fit on dev partition, evaluate ONCE on M3-authorized final test, return fitted model."""
         started = time.monotonic()
         if job.evaluation_scope != EvaluationScope.FINAL_TEST:
             raise TrainingError(
@@ -424,7 +424,7 @@ class TrainingExecutor:
             pipeline_config_hash=full_hash,
             partition_label=PartitionLabel.FINAL_TEST,
         )
-        return FinalTestEvaluationResult(
+        result = FinalTestEvaluationResult(
             run_id=job.run_id,
             experiment_id=job.experiment_id,
             candidate_id=job.candidate_id,
@@ -442,6 +442,77 @@ class TrainingExecutor:
             same_pipeline_object_verified=(id(assembled.pipeline) == initial_pipeline_id),
             environment_versions=collect_environment_versions(),
         )
+        return result, live_pipeline
+
+    def execute_final_test(
+        self,
+        job: TrainingJobRequest,
+        *,
+        assembled: AssembledPipelineArtifact,
+        df: pd.DataFrame,
+        task_assessment: TaskUnderstandingAssessment | None = None,
+    ) -> FinalTestEvaluationResult:
+        """Fit on development partition and evaluate ONCE on M3-authorized untouched final test."""
+        result, _ = self.execute_final_test_with_pipeline(
+            job,
+            assembled=assembled,
+            df=df,
+            task_assessment=task_assessment,
+        )
+        return result
+
+    def fit_finalized_selected_pipeline(
+        self,
+        job: TrainingJobRequest,
+        *,
+        assembled: AssembledPipelineArtifact,
+        df: pd.DataFrame,
+        selected_candidate_id: str,
+        selection_locked: bool,
+        locked_config_hash: str | None = None,
+    ) -> Pipeline:
+        """Fit M3-selected winner on development partition only for S3 packaging."""
+        if not selection_locked or selected_candidate_id != job.candidate_id:
+            raise TrainingError(
+                make_training_error(
+                    TrainingErrorCode.INVALID_CONFIG,
+                    "Only an M3-locked selected candidate can be finalized for S3 packaging",
+                    category=ErrorCategory.VALIDATION,
+                )
+            )
+        live_pipeline = self._validate_assembled(assembled)
+        full_hash = assembled.result.full_config_hash
+        if locked_config_hash is not None and full_hash != locked_config_hash:
+            raise TrainingError(
+                make_training_error(
+                    TrainingErrorCode.INVALID_CONFIG,
+                    "Assembled pipeline config hash does not match M3 locked_config_hash",
+                    category=ErrorCategory.VALIDATION,
+                )
+            )
+        X, y = _extract_feature_frame(df, job=job)
+        split_bundle = self._split_manager.plan_and_split(
+            df,
+            target_column=job.target_column,
+            task_type=job.task_type,
+            dataset_reference=job.dataset_reference,
+            split_config=job.split_config,
+            allow_final_test_access=False,
+        )
+        dev_idx = split_bundle.dev_indices()
+        try:
+            with warnings.catch_warnings(record=True):
+                warnings.simplefilter("ignore")
+                live_pipeline.fit(X.iloc[dev_idx], y.iloc[dev_idx])
+        except Exception as exc:
+            raise TrainingError(
+                make_training_error(
+                    TrainingErrorCode.FIT_FAILED,
+                    f"Finalized development fit failed: {type(exc).__name__}",
+                    category=ErrorCategory.EXECUTION,
+                )
+            ) from exc
+        return live_pipeline
 
 
 def build_failure_training_result(

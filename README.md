@@ -9,7 +9,7 @@ A lightweight, local-first, CPU-capable multi-agent AutoML framework for tabular
 
 - **Supported tasks:** Tabular CSV classification and regression.
 - **Execution model:** Local-first modular monolith (`src/agentic_automl/`), CPU-first operation, free/open-source tooling.
-- **Current foundation status:** Section 02 (**F1**, **F3**, **F2**), **T1.1** (pytest & coverage foundation), **ST1.1** (shared filesystem & integrity primitives), Section 03 (**D1–D4**), **Section 05 (`P1–P4`)**, **Section 06 (`M1–M5`)**, and **Section 04 (`A1–A4`)** (authoritative orchestration, dataset-grounded plan generation, Option A adaptive candidate selection, and bounded two-path feedback revision) are implemented; memory (`E1–E3`) and UI (`S1–S3`) domains are introduced incrementally.
+- **Current foundation status:** Section 02 (**F1**, **F3**, **F2**), **T1.1** (pytest & coverage foundation), Section 10 (**ST1.1–ST1.4** shared filesystem, lease recovery & deletion journal), Section 03 (**D1–D4**), Section 05 (**P1–P4**), Section 06 (**M1–M5**), Section 04 (**A1–A4**), Section 07 (**E1–E3** SQLite experiment memory & experience planning), and Section 08 (**S3**, **S1**, **S2** verified model artifacts, Streamlit workspace & 5-section results dashboard) are implemented; benchmark/ablation evaluation (**T1.2–T4**) follows in Wave 8.
 
 ## Repository Structure
 
@@ -29,7 +29,10 @@ A lightweight, local-first, CPU-capable multi-agent AutoML framework for tabular
 │       ├── hpo/               # M2 — Bounded Optuna search spaces, TPE/random sampler & trial tracking
 │       ├── evaluation/        # M3–M4 — Candidate comparison/selection, robustness, calibration & SHAP
 │       ├── reporting/         # M5 — Provenance-verified 10-section HTML & JSON experiment reports
-│       └── agents/            # A1–A4 — Orchestrator, planner, adaptive selector & feedback revision
+│       ├── agents/            # A1–A4 — Orchestrator, planner, adaptive selector & feedback revision
+│       ├── memory/            # E1–E3 — SQLite experiment history, case retrieval & experience planning
+│       ├── artifacts/         # S3 — Finalized fitted pipeline packaging, manifest & trusted verification
+│       └── ui/                # S1–S2 — Local Streamlit workspace, run controls & results dashboard
 ├── docker/
 │   └── sandbox.Dockerfile     # Prebuilt non-root runtime image for Option A sandbox execution
 ├── tests/

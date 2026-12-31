@@ -126,6 +126,7 @@ class AutoMLOrchestrator:
         report_controller: ReportController | None = None,
         experiment_repository: Any | None = None,
         experience_planner: Any | None = None,
+        artifact_manager: Any | None = None,
     ) -> None:
         self._workspace = workspace
         self._settings = settings if settings is not None else AgentSettings()
@@ -178,6 +179,7 @@ class AutoMLOrchestrator:
         )
         self._experiment_repository = experiment_repository
         self._experience_planner = experience_planner
+        self._artifact_manager = artifact_manager
 
     @property
     def state_service(self) -> WorkflowStateService:
@@ -550,6 +552,8 @@ class AutoMLOrchestrator:
         random_seed: int = 42,
         access_context: Any | None = None,
         disable_memory_influence: bool = False,
+        package_final_artifact: bool = False,
+        artifact_manager: Any | None = None,
     ) -> WorkflowRunRecord:
         """Execute a complete A1-governed AutoML workflow within bounded budgets & safety."""
         if self._training is None:
@@ -618,6 +622,7 @@ class AutoMLOrchestrator:
         timed_out = False
         diagnostics: dict[str, Any] = {}
         experience_bundle: Any | None = None
+        verified_artifact_refs: list[Any] = []
 
         try:
             _, ver = self._state.get_run_state(run_id)
@@ -1125,6 +1130,168 @@ class AutoMLOrchestrator:
                         workspace=self._workspace,
                     )
 
+                eff_artifact_mgr = (
+                    artifact_manager if artifact_manager is not None else self._artifact_manager
+                )
+                if (
+                    package_final_artifact
+                    and eff_artifact_mgr is not None
+                    and self._workspace is not None
+                    and selection_record is not None
+                    and selection_record.selection_locked
+                    and selection_record.selected_candidate_id is not None
+                    and selection_record.selected_experiment_id is not None
+                ):
+                    winner_spec = next(
+                        (
+                            s
+                            for s in all_specs
+                            if s.candidate_id == selection_record.selected_candidate_id
+                        ),
+                        None,
+                    )
+                    if winner_spec is not None:
+                        try:
+                            import pandas as pd
+
+                            from agentic_automl.artifacts import (
+                                issue_packaging_authorization,
+                            )
+                            from agentic_automl.pipelines import build_and_assemble_pipeline
+                            from agentic_automl.storage import validate_managed_path
+                            from agentic_automl.training import TrainingExecutor
+
+                            ds_path = validate_managed_path(
+                                self._workspace,
+                                dataset_relative_path,
+                                must_exist=True,
+                            )
+                            header_arg = 0 if user_request.parsing.has_header else None
+                            df_full = pd.read_csv(
+                                ds_path,
+                                sep=user_request.parsing.delimiter,
+                                encoding=user_request.parsing.encoding,
+                                header=header_arg,
+                            )
+                            assembled = build_and_assemble_pipeline(
+                                winner_spec,
+                                dataset_profile=dataset_profile,
+                                task_assessment=task_assessment,
+                            )
+                            final_job = TrainingJobRequest(
+                                run_id=run_id,
+                                experiment_id=selection_record.selected_experiment_id,
+                                candidate_id=selection_record.selected_candidate_id,
+                                correlation_id=correlation_id,
+                                spec=winner_spec,
+                                dataset_reference=dataset_profile.dataset_reference,
+                                target_column=winner_spec.target_column,
+                                task_type=winner_spec.task_type,
+                                primary_metric=selection_record.policy.primary_metric,
+                                evaluation_scope=EvaluationScope.DEVELOPMENT_VALIDATION,
+                                split_config=eff_split,
+                                random_seed=random_seed,
+                                dataset_delimiter=user_request.parsing.delimiter,
+                                dataset_encoding=user_request.parsing.encoding,
+                                dataset_has_header=user_request.parsing.has_header,
+                            )
+                            fitted_pipe = TrainingExecutor().fit_finalized_selected_pipeline(
+                                final_job,
+                                assembled=assembled,
+                                df=df_full,
+                                selected_candidate_id=selection_record.selected_candidate_id,
+                                selection_locked=selection_record.selection_locked,
+                                locked_config_hash=selection_record.locked_config_hash,
+                            )
+                            full_hash = assembled.result.full_config_hash or (
+                                winner_spec.config_hash()
+                            )
+                            pkg_auth = issue_packaging_authorization(
+                                run_id=run_id,
+                                selection_record_id=selection_record.selection_record_id,
+                                candidate_id=selection_record.selected_candidate_id,
+                                experiment_id=selection_record.selected_experiment_id,
+                                dataset_reference=dataset_profile.dataset_reference,
+                                pipeline_config_hash=full_hash,
+                            )
+                            winner_tr = next(
+                                (
+                                    tr
+                                    for tr in [
+                                        *all_training_results,
+                                        *(
+                                            h.best_training_result
+                                            for h in all_hpo_summaries
+                                            if h.best_training_result is not None
+                                        ),
+                                    ]
+                                    if tr.candidate_id == selection_record.selected_candidate_id
+                                ),
+                                None,
+                            )
+                            winner_plan = plan_by_candidate.get(
+                                selection_record.selected_candidate_id
+                            )
+                            rep_ref = (
+                                rendered_report.html_artifact_ref
+                                if rendered_report is not None
+                                else None
+                            )
+                            summary, _, ver_report, f3_ref = eff_artifact_mgr.package_and_verify(
+                                pipeline=fitted_pipe,
+                                spec=winner_spec,
+                                selection_record=selection_record,
+                                authorization=pkg_auth,
+                                run_id=run_id,
+                                experiment_id=selection_record.selected_experiment_id,
+                                correlation_id=correlation_id,
+                                pipeline_config_hash=full_hash,
+                                model_family=(
+                                    winner_plan.model.model_family
+                                    if winner_plan is not None
+                                    else None
+                                ),
+                                dataset_profile=dataset_profile,
+                                report_reference=rep_ref,
+                                random_seed=random_seed,
+                                config_reference=initial_ctx.config_reference,
+                                validation_score=(
+                                    winner_tr.validation_metrics.primary_score
+                                    if winner_tr is not None
+                                    and winner_tr.validation_metrics is not None
+                                    else None
+                                ),
+                                validation_protocol=(
+                                    winner_tr.metric_identity.validation_protocol.value
+                                    if winner_tr is not None
+                                    and winner_tr.metric_identity is not None
+                                    else None
+                                ),
+                                split_id=(
+                                    winner_tr.metric_identity.split_id
+                                    if winner_tr is not None
+                                    and winner_tr.metric_identity is not None
+                                    else None
+                                ),
+                            )
+                            diagnostics["artifact_id"] = summary.artifact_id
+                            diagnostics["artifact_verified"] = ver_report.verified
+                            diagnostics["packaging_status"] = (
+                                "verified" if ver_report.verified else "failed"
+                            )
+                            if ver_report.verified and f3_ref is not None:
+                                verified_artifact_refs.append(f3_ref)
+                            elif ver_report.error is not None:
+                                diagnostics["packaging_error"] = ver_report.error.message
+                                warnings.append(
+                                    f"Artifact verification failed: {ver_report.error.message}"
+                                )
+                        except Exception as exc:  # noqa: BLE001
+                            err_msg = f"S3 packaging failed: {type(exc).__name__}"
+                            diagnostics["packaging_status"] = "failed"
+                            diagnostics["packaging_error"] = err_msg
+                            warnings.append(err_msg)
+
         except AgentError as exc:
             fatal_error = exc.error_info
             warnings.append(exc.error_info.message)
@@ -1230,6 +1397,7 @@ class AutoMLOrchestrator:
                     privacy_assessment=privacy_assessment,
                     access_context=access_context,
                     influence_traces=traces,
+                    extra_artifacts=tuple(verified_artifact_refs),
                 )
                 diagnostics["e1_persisted"] = True
                 result_record = result_record.model_copy(
