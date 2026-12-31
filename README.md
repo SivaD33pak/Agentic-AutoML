@@ -9,7 +9,7 @@ A lightweight, local-first, CPU-capable multi-agent AutoML framework for tabular
 
 - **Supported tasks:** Tabular CSV classification and regression.
 - **Execution model:** Local-first modular monolith (`src/agentic_automl/`), CPU-first operation, free/open-source tooling.
-- **Current foundation status:** Section 02 (**F1**, **F3**, **F2**), **T1.1** (pytest & coverage foundation), **ST1.1** (shared filesystem & integrity primitives), Section 03 (**D1–D4**), **Section 05 (`P1–P4`)**, and **Section 06 (`M1–M5`)** (leakage-safe in-sandbox training/CV, bounded Optuna HPO, deterministic selection & final-test protection, two-stage reliability & SHAP, and provenance-checked HTML/JSON reporting) are implemented; agentic (`A1–A4`), memory (`E1–E3`), and UI (`S1–S3`) domains are introduced incrementally.
+- **Current foundation status:** Section 02 (**F1**, **F3**, **F2**), **T1.1** (pytest & coverage foundation), **ST1.1** (shared filesystem & integrity primitives), Section 03 (**D1–D4**), **Section 05 (`P1–P4`)**, **Section 06 (`M1–M5`)**, and **Section 04 (`A1–A4`)** (authoritative orchestration, dataset-grounded plan generation, Option A adaptive candidate selection, and bounded two-path feedback revision) are implemented; memory (`E1–E3`) and UI (`S1–S3`) domains are introduced incrementally.
 
 ## Repository Structure
 
@@ -28,7 +28,8 @@ A lightweight, local-first, CPU-capable multi-agent AutoML framework for tabular
 │       ├── training/          # M1 — Leakage-safe splits, fixed Option A worker, metrics & diagnostics
 │       ├── hpo/               # M2 — Bounded Optuna search spaces, TPE/random sampler & trial tracking
 │       ├── evaluation/        # M3–M4 — Candidate comparison/selection, robustness, calibration & SHAP
-│       └── reporting/         # M5 — Provenance-verified 10-section HTML & JSON experiment reports
+│       ├── reporting/         # M5 — Provenance-verified 10-section HTML & JSON experiment reports
+│       └── agents/            # A1–A4 — Orchestrator, planner, adaptive selector & feedback revision
 ├── docker/
 │   └── sandbox.Dockerfile     # Prebuilt non-root runtime image for Option A sandbox execution
 ├── tests/
@@ -232,6 +233,15 @@ python -m uv run pytest --run-docker -m docker -v
 - **M3 Experiment Comparison & Selection (`agentic_automl.evaluation.selection`):** Primary-metric-first ranking with protocol-compatibility checks, documented tie-breakers, optional pre-selection M4 reliability policy, locked `SelectionRecord`, and sole M3->M1 final-test authorization.
 - **M4 Reliability & Explainability (`agentic_automl.evaluation.reliability`):** Two-stage assessment (policy-triggered pre-selection diagnostics on dev/val data; descriptive post-selection explanations that never reopen selection) covering copy-only missing-value/noise perturbations (`RobustnessTester`), bootstrap/repeatability stability (`StabilityAnalyzer`), reliability curves/Brier/ECE (`CalibrationAnalyzer`), per-class imbalance (`ClassDiagnosticsAnalyzer`), and bounded privacy-sanitized global/local SHAP (`ShapExplanationEngine`).
 - **M5 Results & Report Generation (`agentic_automl.reporting`):** Authoritative cross-domain `ResultCollector`, `EvidenceValidator` & `ReportConsistencyChecker`, deterministic 10-section `ExperimentReport` rendered to XSS-escaped HTML5 + F3 JSON (`ReportController`), and optional D4-sanitized `GroundedNarrativeGenerator`.
+
+---
+
+## Agentic Orchestration & Adaptive Planning (`A1–A4`)
+
+- **A1 Orchestration & Workflow Control (`agentic_automl.agents.orchestrator`, `state_service`, `registry`, `control`):** Hybrid capability registry, dependency-aware bounded-concurrency dispatcher, authoritative `RunState`/`CandidateState` state machines with F3 `RunContextSnapshot` progression, cooperative cancellation preserving valid completed results, outermost run deadlines, bounded transient retries, and global budget governance.
+- **A2 Dataset-Grounded Plan Generation (`agentic_automl.agents.planner`, `plan_schemas`, `plan_validation`):** Assembles D1–D4 + P1 context, invokes `F2` local Ollama strictly via D4-sanitized context (or deterministic fallback), validates against P1 compatibility/constraints, and applies bounded structured correction before A3 handoff.
+- **A3 Adaptive Candidate Selection (`agentic_automl.agents.adaptive_selector`):** Option A pre-generation allowance proposed for A1 authorization, structural/semantic diversity & redundancy removal (preserving meaningful same-family alternatives), lightweight deterministic prioritization, `equal_then_adjust` allocation, and at most one A1-authorized top-up.
+- **A4 Feedback-Driven Revision (`agentic_automl.agents.revision`):** Outcome intake & failure taxonomy (`ExperimentOutcomeInput`, `OutcomeDiagnoser`), repeated-failure equivalence detection, `RETAIN`/`REFINE`/`REPLACE`/`STOP` policy, and A1-authorized two-path routing (Path A targeted adjustment vs Path B new strategy via A2/A3), both passing through mandatory `P4` validation/execution.
 
 ---
 
