@@ -1,0 +1,91 @@
+"""Section 06 M3 Comparison/Selection & M4 Reliability/Explainability (XIV-99–XIV-108)."""
+
+from agentic_automl.evaluation.calibration import CalibrationAnalyzer, StabilityAnalyzer
+from agentic_automl.evaluation.eligibility import EligibilityChecker, EvidenceCollector
+from agentic_automl.evaluation.explainability import (
+    ClassDiagnosticsAnalyzer,
+    ShapExplanationEngine,
+)
+from agentic_automl.evaluation.reliability import AssessmentController
+from agentic_automl.evaluation.reliability_schemas import (
+    AssessmentStage,
+    CalibrationBin,
+    CalibrationReport,
+    ClassDiagnosticsReport,
+    DiagnosticStatus,
+    FeatureAttribution,
+    LocalExplanation,
+    PartitionKind,
+    PerClassMetric,
+    PerturbationOutcome,
+    PerturbationSpec,
+    ReliabilityAssessmentConfig,
+    ReliabilityAssessmentResult,
+    ReliabilityError,
+    ReliabilityErrorCode,
+    RobustnessReport,
+    ShapExplanationReport,
+    StabilityReport,
+    make_reliability_error,
+)
+from agentic_automl.evaluation.robustness import RobustnessTester
+from agentic_automl.evaluation.selection import ModelSelector
+from agentic_automl.evaluation.selection_schemas import (
+    CandidateEvidenceRecord,
+    EligibilityDecision,
+    EligibilityStatus,
+    RankedCandidateEntry,
+    ReliabilityPolicyMode,
+    SelectionError,
+    SelectionErrorCode,
+    SelectionOutcomeStatus,
+    SelectionPolicy,
+    SelectionRecord,
+    TieBreakerRule,
+    make_selection_error,
+)
+from agentic_automl.evaluation.settings import EvaluationSettings
+
+__all__ = [
+    "AssessmentController",
+    "AssessmentStage",
+    "CalibrationAnalyzer",
+    "CalibrationBin",
+    "CalibrationReport",
+    "CandidateEvidenceRecord",
+    "ClassDiagnosticsAnalyzer",
+    "ClassDiagnosticsReport",
+    "DiagnosticStatus",
+    "EligibilityChecker",
+    "EligibilityDecision",
+    "EligibilityStatus",
+    "EvaluationSettings",
+    "EvidenceCollector",
+    "FeatureAttribution",
+    "LocalExplanation",
+    "ModelSelector",
+    "PartitionKind",
+    "PerClassMetric",
+    "PerturbationOutcome",
+    "PerturbationSpec",
+    "RankedCandidateEntry",
+    "ReliabilityAssessmentConfig",
+    "ReliabilityAssessmentResult",
+    "ReliabilityError",
+    "ReliabilityErrorCode",
+    "ReliabilityPolicyMode",
+    "RobustnessReport",
+    "RobustnessTester",
+    "SelectionError",
+    "SelectionErrorCode",
+    "SelectionOutcomeStatus",
+    "SelectionPolicy",
+    "SelectionRecord",
+    "ShapExplanationEngine",
+    "ShapExplanationReport",
+    "StabilityAnalyzer",
+    "StabilityReport",
+    "TieBreakerRule",
+    "make_reliability_error",
+    "make_selection_error",
+]

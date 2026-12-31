@@ -9,7 +9,7 @@ A lightweight, local-first, CPU-capable multi-agent AutoML framework for tabular
 
 - **Supported tasks:** Tabular CSV classification and regression.
 - **Execution model:** Local-first modular monolith (`src/agentic_automl/`), CPU-first operation, free/open-source tooling.
-- **Current foundation status:** Section 02 (**F1**, **F3**, **F2**), **T1.1** (pytest & coverage foundation), **ST1.1** (shared filesystem & integrity primitives), Section 03 (**D1–D4**), and **Section 05 (`P1–P4`)** (pipeline registry, dynamic preprocessing, unfitted pipeline assembly, independent validator, and Docker sandbox) are implemented; ML (`M1–M5`), agentic (`A1–A4`), memory (`E1–E3`), and UI (`S1–S3`) domains are introduced incrementally.
+- **Current foundation status:** Section 02 (**F1**, **F3**, **F2**), **T1.1** (pytest & coverage foundation), **ST1.1** (shared filesystem & integrity primitives), Section 03 (**D1–D4**), **Section 05 (`P1–P4`)**, and **Section 06 (`M1–M5`)** (leakage-safe in-sandbox training/CV, bounded Optuna HPO, deterministic selection & final-test protection, two-stage reliability & SHAP, and provenance-checked HTML/JSON reporting) are implemented; agentic (`A1–A4`), memory (`E1–E3`), and UI (`S1–S3`) domains are introduced incrementally.
 
 ## Repository Structure
 
@@ -24,7 +24,11 @@ A lightweight, local-first, CPU-capable multi-agent AutoML framework for tabular
 │       ├── data/              # D1–D3 — CSV intake, versioning, profiling, task/complexity analysis
 │       ├── privacy/           # D4 — PII detection, protected mappings, local-only LLM gate
 │       ├── pipelines/         # P1–P3 — Curated component registry, preprocessing & sklearn assembly
-│       └── sandbox/           # P4 — Independent artifact validator, policy & Docker sandbox
+│       ├── sandbox/           # P4 — Independent artifact validator, policy & Docker sandbox
+│       ├── training/          # M1 — Leakage-safe splits, fixed Option A worker, metrics & diagnostics
+│       ├── hpo/               # M2 — Bounded Optuna search spaces, TPE/random sampler & trial tracking
+│       ├── evaluation/        # M3–M4 — Candidate comparison/selection, robustness, calibration & SHAP
+│       └── reporting/         # M5 — Provenance-verified 10-section HTML & JSON experiment reports
 ├── docker/
 │   └── sandbox.Dockerfile     # Prebuilt non-root runtime image for Option A sandbox execution
 ├── tests/
@@ -63,7 +67,7 @@ Clone/open the repository root and synchronize the locked environment from `pypr
 python -m uv sync --locked
 ```
 
-This creates `.venv/` and installs runtime and development dependencies (`pydantic`, `pydantic-settings`, `numpy`, `pandas`, `scikit-learn`, `pytest`, `pytest-cov`, `ruff`) reproducibly without paid external services.
+This creates `.venv/` and installs runtime and development dependencies (`pydantic`, `pydantic-settings`, `numpy`, `pandas`, `scikit-learn`, `optuna`, `shap`, `pytest`, `pytest-cov`, `ruff`) reproducibly without paid external services.
 
 ---
 
@@ -218,6 +222,16 @@ python -m uv run pytest --run-docker -m docker -v
 ```
 
 > **Docker Isolation Limitations:** Docker containers share the host OS kernel and serve as a practical local process, filesystem, network, and resource containment layer for structured P1–P3 pipeline artifacts. Docker is **not** an absolute security boundary or certification for hostile multi-tenant workloads.
+
+---
+
+## Model Training, Optuna HPO, Selection, Reliability & Reporting (`M1–M5`)
+
+- **M1 Model Training & Validation (`agentic_automl.training`):** Deterministic `SplitManager` (`Holdout` / `StratifiedHoldout` / `KFold` / `StratifiedKFold` configurable via `AGENTIC_AUTOML_TRAINING_*`), schema-driven baseline specs (`clf_logistic_regression` / `reg_ridge`), `EvaluationService` preserving `MetricIdentity` and distinguishing poor predictive performance from execution failures, and Option A in-sandbox execution (`TrainingController` -> `P4 SandboxManager` -> `worker_entry --mode m1_train`) with zero unsandboxed fallback. Untouched final-test access requires a signed M3 `FinalTestAuthorizationToken`.
+- **M2 Hyperparameter Optimization (`agentic_automl.hpo`):** `SearchSpaceManager` deriving bounded spaces from `P1` tunable metadata, `OptunaStudyManager` (`TPE` default + `RandomSampler` fallback + optional fold-level `MedianPruner`), and sequential `OptimizationController` enforcing trial/time budgets, invalid-config deduplication, and final-test exclusion.
+- **M3 Experiment Comparison & Selection (`agentic_automl.evaluation.selection`):** Primary-metric-first ranking with protocol-compatibility checks, documented tie-breakers, optional pre-selection M4 reliability policy, locked `SelectionRecord`, and sole M3->M1 final-test authorization.
+- **M4 Reliability & Explainability (`agentic_automl.evaluation.reliability`):** Two-stage assessment (policy-triggered pre-selection diagnostics on dev/val data; descriptive post-selection explanations that never reopen selection) covering copy-only missing-value/noise perturbations (`RobustnessTester`), bootstrap/repeatability stability (`StabilityAnalyzer`), reliability curves/Brier/ECE (`CalibrationAnalyzer`), per-class imbalance (`ClassDiagnosticsAnalyzer`), and bounded privacy-sanitized global/local SHAP (`ShapExplanationEngine`).
+- **M5 Results & Report Generation (`agentic_automl.reporting`):** Authoritative cross-domain `ResultCollector`, `EvidenceValidator` & `ReportConsistencyChecker`, deterministic 10-section `ExperimentReport` rendered to XSS-escaped HTML5 + F3 JSON (`ReportController`), and optional D4-sanitized `GroundedNarrativeGenerator`.
 
 ---
 

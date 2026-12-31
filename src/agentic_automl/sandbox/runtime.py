@@ -179,6 +179,10 @@ class DockerCliSandboxAdapter:
                 policy.worker_mode,
             ]
         )
+        if request.job_config is not None:
+            cmd.extend(["--job-config", "/sandbox/input/job_config.json"])
+        if dataset_host_file is not None:
+            cmd.extend(["--dataset", "/sandbox/data/dataset.csv"])
         return cmd
 
     def inspect_container(
@@ -597,11 +601,19 @@ class SandboxManager:
                     ),
                 )
 
-        for rel_name, content in (
+        inputs_to_write: list[tuple[str, str]] = [
             (f"{input_rel}/spec.json", request.spec.model_dump_json(indent=2)),
             (f"{input_rel}/profile.json", request.dataset_profile.model_dump_json(indent=2)),
             (f"{input_rel}/task.json", request.task_assessment.model_dump_json(indent=2)),
-        ):
+        ]
+        if request.job_config is not None:
+            inputs_to_write.append(
+                (
+                    f"{input_rel}/job_config.json",
+                    json.dumps(request.job_config, indent=2, sort_keys=True),
+                )
+            )
+        for rel_name, content in inputs_to_write:
             write_out = atomic_write_text(self._workspace, rel_name, content)
             if not write_out.ok:
                 safe_delete_directory(self._workspace, base_rel)

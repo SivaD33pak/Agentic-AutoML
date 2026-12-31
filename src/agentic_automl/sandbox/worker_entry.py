@@ -32,8 +32,10 @@ def run_worker(
     task_path: Path,
     output_path: Path,
     mode: str = "verify_p3_assembly",
+    job_config_path: Path | None = None,
+    dataset_path: Path | None = None,
 ) -> int:
-    """Execute Option A in-process P3 assembly + P4 validation and write JSON output."""
+    """Execute Option A in-process P3 assembly + P4 validation and optional M1 training."""
     if mode not in {"verify_p3_assembly", "m1_train"}:
         payload: dict[str, Any] = {
             "status": "failed",
@@ -71,24 +73,38 @@ def run_worker(
         task_assessment=task,
         registry=registry,
     )
-    payload = {
-        "status": "succeeded" if report.valid else "failed",
-        "mode": mode,
-        "candidate_id": spec.candidate_id,
-        "estimator_id": assembled.result.estimator_id,
-        "passthrough_used": assembled.result.passthrough_used,
-        "pipeline_steps": [name for name, _ in assembled.pipeline.steps],
-        "full_config_hash": assembled.result.full_config_hash,
-        "preprocessing_config_hash": assembled.result.preprocessing_config_hash,
-        "spec_version": assembled.result.spec_version,
-        "registry_version": assembled.result.registry_version,
-        "dependency_versions": assembled.result.dependency_versions,
-        "artifact_validation_valid": report.valid,
-        "failure_reasons": list(report.failure_reasons),
-    }
+    if mode == "verify_p3_assembly" or not report.valid:
+        payload = {
+            "status": "succeeded" if report.valid else "failed",
+            "mode": mode,
+            "candidate_id": spec.candidate_id,
+            "estimator_id": assembled.result.estimator_id,
+            "passthrough_used": assembled.result.passthrough_used,
+            "pipeline_steps": [name for name, _ in assembled.pipeline.steps],
+            "full_config_hash": assembled.result.full_config_hash,
+            "preprocessing_config_hash": assembled.result.preprocessing_config_hash,
+            "spec_version": assembled.result.spec_version,
+            "registry_version": assembled.result.registry_version,
+            "dependency_versions": assembled.result.dependency_versions,
+            "artifact_validation_valid": report.valid,
+            "failure_reasons": list(report.failure_reasons),
+        }
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        return 0 if report.valid else 2
+
+    from agentic_automl.training.worker import execute_m1_training_in_sandbox
+
+    payload = execute_m1_training_in_sandbox(
+        assembled=assembled,
+        dataset_path=dataset_path,
+        job_config_path=job_config_path,
+        dataset_profile=profile,
+        task_assessment=task,
+    )
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    return 0 if report.valid else 2
+    return 0 if payload.get("status") == "succeeded" else 2
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -99,6 +115,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--task", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--mode", default="verify_p3_assembly")
+    parser.add_argument("--job-config", default=None, type=Path)
+    parser.add_argument("--dataset", default=None, type=Path)
     args = parser.parse_args(argv)
     try:
         return run_worker(
@@ -107,6 +125,8 @@ def main(argv: list[str] | None = None) -> int:
             task_path=args.task,
             output_path=args.output,
             mode=args.mode,
+            job_config_path=args.job_config,
+            dataset_path=args.dataset,
         )
     except Exception as exc:
         err_payload = {

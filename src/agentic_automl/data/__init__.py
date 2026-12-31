@@ -173,7 +173,6 @@ __all__ = [
     "TaskAnalyzer",
     "TaskErrorCode",
     "TaskInterpretation",
-    "TaskSuggestion",
     "TaskType",
     "TaskUnderstandingAssessment",
     "UncertaintyAssessment",

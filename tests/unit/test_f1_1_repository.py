@@ -33,6 +33,10 @@ def test_no_unrequested_empty_domain_placeholder_packages() -> None:
         "privacy",
         "pipelines",
         "sandbox",
+        "training",
+        "hpo",
+        "evaluation",
+        "reporting",
     }
     for child in children:
         pkg_dir = src_pkg / child

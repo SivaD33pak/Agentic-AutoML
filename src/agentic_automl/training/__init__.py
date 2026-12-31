@@ -1,0 +1,87 @@
+"""Section 06 M1 Model Training & Validation (XIV-84, XIV-90–XIV-93)."""
+
+from agentic_automl.training.baselines import build_baseline_pipeline_spec
+from agentic_automl.training.controller import (
+    BatchTrainingSummary,
+    ResultCollector,
+    TrainingController,
+)
+from agentic_automl.training.executor import TrainingExecutor, collect_environment_versions
+from agentic_automl.training.metrics import (
+    CLASSIFICATION_METRICS,
+    MINIMIZE_METRICS,
+    REGRESSION_METRICS,
+    EvaluationService,
+    build_metric_identity,
+    get_metric_direction,
+    resolve_primary_metric,
+)
+from agentic_automl.training.schemas import (
+    CandidateExecutionEnvelope,
+    EvaluationScope,
+    FinalTestAuthorizationToken,
+    FinalTestEvaluationResult,
+    FoldResult,
+    M1A4FeedbackSignal,
+    MetricDirection,
+    MetricIdentity,
+    MetricScoreSet,
+    PartitionLabel,
+    SplitConfig,
+    SplitManifest,
+    SplitStrategyKind,
+    TrainingDiagnostics,
+    TrainingError,
+    TrainingErrorCode,
+    TrainingJobRequest,
+    TrainingJobStatus,
+    TrainingResult,
+    compute_authorization_signature,
+    make_training_error,
+    verify_final_test_authorization,
+)
+from agentic_automl.training.settings import TrainingSettings
+from agentic_automl.training.splits import SplitBundle, SplitManager
+from agentic_automl.training.worker import execute_m1_training_in_sandbox
+
+__all__ = [
+    "CLASSIFICATION_METRICS",
+    "MINIMIZE_METRICS",
+    "REGRESSION_METRICS",
+    "BatchTrainingSummary",
+    "CandidateExecutionEnvelope",
+    "EvaluationScope",
+    "EvaluationService",
+    "FinalTestAuthorizationToken",
+    "FinalTestEvaluationResult",
+    "FoldResult",
+    "M1A4FeedbackSignal",
+    "MetricDirection",
+    "MetricIdentity",
+    "MetricScoreSet",
+    "PartitionLabel",
+    "ResultCollector",
+    "SplitBundle",
+    "SplitConfig",
+    "SplitManager",
+    "SplitManifest",
+    "SplitStrategyKind",
+    "TrainingController",
+    "TrainingDiagnostics",
+    "TrainingError",
+    "TrainingErrorCode",
+    "TrainingExecutor",
+    "TrainingJobRequest",
+    "TrainingJobStatus",
+    "TrainingResult",
+    "TrainingSettings",
+    "build_baseline_pipeline_spec",
+    "build_metric_identity",
+    "collect_environment_versions",
+    "compute_authorization_signature",
+    "execute_m1_training_in_sandbox",
+    "get_metric_direction",
+    "make_training_error",
+    "resolve_primary_metric",
+    "verify_final_test_authorization",
+]

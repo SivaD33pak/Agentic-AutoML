@@ -227,6 +227,7 @@ class SandboxExecutionRequest(BaseModel):
     dataset_profile: DatasetProfile
     task_assessment: TaskUnderstandingAssessment
     dataset_relative_path: str | None = Field(default=None, max_length=256)
+    job_config: dict[str, Any] | None = None
     training_context: TrainingContextReference
     policy: SandboxExecutionPolicy
 
