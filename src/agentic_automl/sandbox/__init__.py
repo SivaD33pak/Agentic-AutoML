@@ -13,6 +13,7 @@ from agentic_automl.sandbox.policy import (
 )
 from agentic_automl.sandbox.runtime import (
     DockerCliSandboxAdapter,
+    P4ExecutionTerminator,
     RawContainerRun,
     SandboxManager,
     SandboxRuntimeAdapter,
@@ -50,6 +51,7 @@ __all__ = [
     "EffectiveResourceLimits",
     "ExecutionOutcomeStatus",
     "ObservedResourceMetrics",
+    "P4ExecutionTerminator",
     "PolicyValidationReport",
     "RawContainerRun",
     "ResourceLimits",

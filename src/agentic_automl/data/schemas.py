@@ -451,6 +451,9 @@ class DatasetAccessLease(BaseModel):
     run_id: RunId
     holder: str = Field(min_length=1, max_length=64)
     status: LeaseStatus = LeaseStatus.ACTIVE
+    owner_pid: int | None = Field(default=None, ge=1)
+    container_name: str | None = Field(default=None, max_length=128)
+    heartbeat_count: int = Field(default=0, ge=0)
     acquired_at: UtcDatetime = Field(default_factory=utc_now)
     last_heartbeat_at: UtcDatetime = Field(default_factory=utc_now)
     released_at: UtcDatetime | None = None
@@ -486,6 +489,13 @@ class DeletionJournalEntry(BaseModel):
     d4_mapping_ack: DeletionAckResult
     e1_history_ack: DeletionAckResult
     retry_count: int = Field(default=0, ge=0)
+    max_retries: int = Field(default=5, ge=1, le=50)
+    retry_exhausted: bool = False
+    required_steps: tuple[str, ...] = (
+        "D1:original_data",
+        "D4:protected_mappings",
+        "E1:history_references",
+    )
     last_error: ErrorInfo | None = None
     warning: str | None = Field(default=None, max_length=512)
     created_at: UtcDatetime = Field(default_factory=utc_now)

@@ -424,12 +424,14 @@ class CandidatePrioritizerAndAllocator:
         dataset_profile: DatasetProfile,
         task_assessment: TaskUnderstandingAssessment,
         advisory_llm_hints: Mapping[str, float] | None = None,
+        experience_signal_deltas: Mapping[str, float] | None = None,
     ) -> tuple[tuple[ExperimentPlan, ...], tuple[CandidatePriorityScore, ...]]:
         """Rank plans by deterministic suitability, feasibility, diversity, and cost fit."""
         seen_families: set[str] = set()
         scored_items: list[tuple[ExperimentPlan, CandidatePriorityScore]] = []
         rows = dataset_profile.row_count
         hints = advisory_llm_hints or {}
+        exp_deltas = experience_signal_deltas or {}
 
         for plan in plans:
             est_id = plan.model.estimator.component_id
@@ -455,11 +457,18 @@ class CandidatePrioritizerAndAllocator:
             elif plan.tuning.intensity == TuningIntensity.THOROUGH and rows > 20_000:
                 resource_fit = 0.55
 
-            exp_score = (
+            ref_score = (
                 min(0.20, 0.10 * len(plan.provenance.experience_refs))
                 if plan.provenance.experience_refs
                 else 0.0
             )
+            raw_exp_delta = float(
+                exp_deltas.get(plan.plan_id, exp_deltas.get(est_id, 0.0))
+            )
+            bounded_exp_delta = (
+                max(-0.08, min(0.08, raw_exp_delta)) if feasibility > 0.0 else 0.0
+            )
+            exp_score = round(max(-0.08, min(0.20, ref_score + bounded_exp_delta)), 4)
             exploration = (
                 0.10 if task_assessment.uncertainty.level == UncertaintyLevel.HIGH else 0.05
             )
@@ -688,6 +697,7 @@ class AdaptiveCandidateSelector:
         per_candidate_max_trials: int | None = None,
         top_ups_used: int = 0,
         advisory_llm_hints: Mapping[str, float] | None = None,
+        experience_signal_deltas: Mapping[str, float] | None = None,
         candidate_id_prefix: str = "cand",
     ) -> CandidateSelectionResult:
         """Select a diverse, prioritized candidate set and propose equal-then-adjust budgets."""
@@ -782,6 +792,7 @@ class AdaptiveCandidateSelector:
             dataset_profile=dataset_profile,
             task_assessment=task_assessment,
             advisory_llm_hints=advisory_llm_hints,
+            experience_signal_deltas=experience_signal_deltas,
         )
 
         selected = ranked_plans[:effective_count]

@@ -6,6 +6,7 @@ import threading
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from agentic_automl.agents.adaptive_selector import AdaptiveCandidateSelector
 from agentic_automl.agents.control import (
@@ -123,6 +124,8 @@ class AutoMLOrchestrator:
         optimization_controller: OptimizationController | None = None,
         model_selector: ModelSelector | None = None,
         report_controller: ReportController | None = None,
+        experiment_repository: Any | None = None,
+        experience_planner: Any | None = None,
     ) -> None:
         self._workspace = workspace
         self._settings = settings if settings is not None else AgentSettings()
@@ -173,6 +176,8 @@ class AutoMLOrchestrator:
         self._reporter = (
             report_controller if report_controller is not None else ReportController()
         )
+        self._experiment_repository = experiment_repository
+        self._experience_planner = experience_planner
 
     @property
     def state_service(self) -> WorkflowStateService:
@@ -543,6 +548,8 @@ class AutoMLOrchestrator:
         run_final_test: bool = False,
         generate_report: bool = True,
         random_seed: int = 42,
+        access_context: Any | None = None,
+        disable_memory_influence: bool = False,
     ) -> WorkflowRunRecord:
         """Execute a complete A1-governed AutoML workflow within bounded budgets & safety."""
         if self._training is None:
@@ -601,6 +608,7 @@ class AutoMLOrchestrator:
         warnings: list[str] = []
         fatal_error: ErrorInfo | None = None
         all_specs: list[PipelineSpecification] = []
+        all_generated_plans: dict[str, ExperimentPlan] = {}
         all_sandbox_results = []
         all_training_results: list[TrainingResult] = []
         all_hpo_summaries: list[HPOSummaryResult] = []
@@ -608,6 +616,8 @@ class AutoMLOrchestrator:
         selection_record: SelectionRecord | None = None
         rendered_report: RenderedReportOutput | None = None
         timed_out = False
+        diagnostics: dict[str, Any] = {}
+        experience_bundle: Any | None = None
 
         try:
             _, ver = self._state.get_run_state(run_id)
@@ -619,12 +629,34 @@ class AutoMLOrchestrator:
                 reason="D1–D4 inputs verified; entering A3 Option A -> A2 planning",
             )
 
+            effective_exp_refs = list(experience_refs)
+            exp_planner = self._experience_planner
+            if exp_planner is None and self._experiment_repository is not None:
+                from agentic_automl.memory.experience_planner import ExperienceAwarePlanner
+
+                exp_planner = ExperienceAwarePlanner(repository=self._experiment_repository)
+
+            if exp_planner is not None:
+                experience_bundle = exp_planner.build_planning_bundle(
+                    run_id=run_id,
+                    task_type=task_assessment.task_interpretation.task_type.value,
+                    dataset_profile=dataset_profile,
+                    access_context=access_context,
+                    primary_metric=user_request.metric_preference,
+                    max_budget_seconds=policy.run_timeout_seconds,
+                    disable_memory_influence=disable_memory_influence,
+                )
+                diagnostics["memory_mode"] = experience_bundle.memory_mode
+                diagnostics["ablation_disabled"] = experience_bundle.ablation_disabled
+                for ref in experience_bundle.a2_advisory_refs:
+                    effective_exp_refs.append(ref)
+
             planning_ctx = PlanningContext(
                 user_request=user_request,
                 dataset_profile=dataset_profile,
                 task_assessment=task_assessment,
                 privacy_assessment=privacy_assessment,
-                experience_refs=tuple(experience_refs),
+                experience_refs=tuple(effective_exp_refs),
             )
 
             # Option A Step 1: A3 proposes generation allowance -> A1 authorizes -> A2 generates.
@@ -634,7 +666,7 @@ class AutoMLOrchestrator:
                 a1_max_candidates=budget_mgr.remaining_candidates(),
                 remaining_run_seconds=deadline.remaining_run_seconds(),
                 remaining_llm_calls=budget_mgr.remaining_llm_calls(),
-                experience_hint_count=len(experience_refs),
+                experience_hint_count=len(effective_exp_refs),
             )
             plan_req = budget_mgr.authorize_a2_allowance(
                 proposal=allowance_prop,
@@ -650,6 +682,8 @@ class AutoMLOrchestrator:
                 service_id="a2_planner",
                 fn=lambda: self._planner.generate_plans(planning_ctx, plan_req),
             )
+            for p in handoff.valid_plans:
+                all_generated_plans[p.plan_id] = p
             budget_mgr.record_llm_usage(
                 calls=handoff.llm_calls_used, tokens=handoff.tokens_used
             )
@@ -662,6 +696,15 @@ class AutoMLOrchestrator:
                 reason="A2 generated validated plans; running A3 diversity & selection",
             )
 
+            exp_signal_deltas: dict[str, float] | None = None
+            if experience_bundle is not None and experience_bundle.a3_signals:
+                from agentic_automl.memory.experience_planner import compute_a3_signal_deltas
+
+                exp_signal_deltas = compute_a3_signal_deltas(
+                    handoff.valid_plans,
+                    experience_bundle.a3_signals,
+                )
+
             sel_res: CandidateSelectionResult = self._selector.select_candidates(
                 run_id=run_id,
                 correlation_id=correlation_id,
@@ -672,6 +715,7 @@ class AutoMLOrchestrator:
                 remaining_run_seconds=max(0.0, deadline.remaining_run_seconds()),
                 remaining_trials=max(1, budget_mgr.remaining_experiments()),
                 top_ups_used=budget_mgr.consumption.top_ups_used,
+                experience_signal_deltas=exp_signal_deltas,
             )
 
             # Option A Step 2: At most one A1-authorized top-up if A3 recommends it.
@@ -690,6 +734,8 @@ class AutoMLOrchestrator:
                     existing_model_families=sel_res.diversity_assessment.unique_model_families,
                 )
                 top_handoff = self._planner.generate_plans(planning_ctx, top_req)
+                for p in top_handoff.valid_plans:
+                    all_generated_plans[p.plan_id] = p
                 budget_mgr.record_llm_usage(
                     calls=top_handoff.llm_calls_used, tokens=top_handoff.tokens_used
                 )
@@ -699,6 +745,13 @@ class AutoMLOrchestrator:
                         "rejected_plans": (*handoff.rejected_plans, *top_handoff.rejected_plans),
                     }
                 )
+                if experience_bundle is not None and experience_bundle.a3_signals:
+                    from agentic_automl.memory.experience_planner import compute_a3_signal_deltas
+
+                    exp_signal_deltas = compute_a3_signal_deltas(
+                        combined_handoff.valid_plans,
+                        experience_bundle.a3_signals,
+                    )
                 sel_res = self._selector.select_candidates(
                     run_id=run_id,
                     correlation_id=correlation_id,
@@ -709,6 +762,7 @@ class AutoMLOrchestrator:
                     remaining_run_seconds=max(0.0, deadline.remaining_run_seconds()),
                     remaining_trials=max(1, budget_mgr.remaining_experiments()),
                     top_ups_used=budget_mgr.consumption.top_ups_used,
+                    experience_signal_deltas=exp_signal_deltas,
                 )
 
             if sel_res.allocations:
@@ -1131,7 +1185,7 @@ class AutoMLOrchestrator:
                 error=fatal_error,
             )
 
-        return WorkflowRunRecord(
+        result_record = WorkflowRunRecord(
             run_id=run_id,
             correlation_id=correlation_id,
             request_id=user_request.request_id,
@@ -1148,5 +1202,48 @@ class AutoMLOrchestrator:
             error=fatal_error,
             transitions=self._state.get_transitions(run_id),
             events=self._state.get_events(run_id),
+            diagnostics=diagnostics,
             finished_at=utc_now(),
         )
+
+        if self._experiment_repository is not None:
+            try:
+                traces = (
+                    experience_bundle.influence_traces
+                    if experience_bundle is not None
+                    else ()
+                )
+                self._experiment_repository.persist_workflow_run(
+                    run_record=result_record,
+                    dataset_profile=dataset_profile,
+                    task_type=task_assessment.task_interpretation.task_type.value,
+                    objective_sanitized=user_request.objective_original,
+                    plans=tuple(all_generated_plans.values()),
+                    training_results=all_training_results,
+                    hpo_summaries=all_hpo_summaries,
+                    final_test_result=(
+                        selection_record.final_test_result
+                        if selection_record is not None
+                        else None
+                    ),
+                    report=rendered_report,
+                    privacy_assessment=privacy_assessment,
+                    access_context=access_context,
+                    influence_traces=traces,
+                )
+                diagnostics["e1_persisted"] = True
+                result_record = result_record.model_copy(
+                    update={"diagnostics": dict(diagnostics)}
+                )
+            except Exception as exc:  # noqa: BLE001
+                err_msg = f"E1 persistence failed: {type(exc).__name__}"
+                diagnostics["e1_persisted"] = False
+                diagnostics["e1_persistence_error"] = err_msg
+                result_record = result_record.model_copy(
+                    update={
+                        "warnings": (*result_record.warnings, err_msg),
+                        "diagnostics": dict(diagnostics),
+                    }
+                )
+
+        return result_record

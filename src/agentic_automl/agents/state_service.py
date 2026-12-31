@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -37,7 +38,7 @@ from agentic_automl.contracts import (
     derive_next_snapshot,
 )
 from agentic_automl.data import RunLivenessState
-from agentic_automl.storage import atomic_write_text
+from agentic_automl.storage import atomic_write_text, check_process_alive, load_json_state
 
 RUN_TRANSITIONS: dict[RunState, frozenset[RunState]] = {
     RunState.INITIALIZED: frozenset(
@@ -232,9 +233,17 @@ class _RunMutableRecord:
 class WorkflowStateService:
     """Deterministic A1-authorized state service with atomic version checks & F3 snapshots."""
 
-    def __init__(self, workspace: ManagedWorkspace | None = None) -> None:
+    def __init__(
+        self,
+        workspace: ManagedWorkspace | None = None,
+        *,
+        process_liveness_probe: Callable[[int], bool | None] | None = None,
+    ) -> None:
         self._lock = threading.RLock()
         self._workspace = workspace
+        self._process_liveness_probe = (
+            process_liveness_probe if process_liveness_probe is not None else check_process_alive
+        )
         self._runs: dict[str, _RunMutableRecord] = {}
 
     def _persist(self, rec: _RunMutableRecord) -> None:
@@ -246,6 +255,7 @@ class WorkflowStateService:
             "request_id": rec.request_id,
             "state": rec.state.value,
             "version": rec.version,
+            "owner_pid": os.getpid(),
             "snapshot_id": rec.snapshots[-1].snapshot_id,
             "candidates": {
                 cid: c.model_dump(mode="json") for cid, c in rec.candidates.items()
@@ -335,13 +345,48 @@ class WorkflowStateService:
         """Implement D1 RunLifecycleProvider protocol from authoritative A1 state."""
         with self._lock:
             rec = self._runs.get(run_id)
-            if rec is None:
+            if rec is not None:
+                if rec.state in {RunState.COMPLETED, RunState.COMPLETED_WITH_WARNINGS}:
+                    return RunLivenessState.COMPLETED
+                if rec.state in {RunState.FAILED, RunState.CANCELLED, RunState.TIMED_OUT}:
+                    return RunLivenessState.TERMINATED
+                return RunLivenessState.ACTIVE
+
+            if self._workspace is None:
                 return RunLivenessState.MISSING
-            if rec.state in {RunState.COMPLETED, RunState.COMPLETED_WITH_WARNINGS}:
+
+            try:
+                res = load_json_state(self._workspace, f"runs/{run_id}/state.json")
+            except Exception:  # noqa: BLE001
+                return RunLivenessState.AMBIGUOUS
+
+            if not res.ok:
+                return RunLivenessState.AMBIGUOUS
+            if not res.exists or res.data is None:
+                return RunLivenessState.MISSING
+            if not isinstance(res.data, dict):
+                return RunLivenessState.AMBIGUOUS
+
+            raw_state = res.data.get("state")
+            try:
+                persisted_state = RunState(str(raw_state))
+            except ValueError:
+                return RunLivenessState.AMBIGUOUS
+
+            if persisted_state in {RunState.COMPLETED, RunState.COMPLETED_WITH_WARNINGS}:
                 return RunLivenessState.COMPLETED
-            if rec.state in {RunState.FAILED, RunState.CANCELLED, RunState.TIMED_OUT}:
+            if persisted_state in {RunState.FAILED, RunState.CANCELLED, RunState.TIMED_OUT}:
                 return RunLivenessState.TERMINATED
-            return RunLivenessState.ACTIVE
+
+            owner_pid = res.data.get("owner_pid")
+            if isinstance(owner_pid, bool) or not isinstance(owner_pid, int) or owner_pid <= 0:
+                return RunLivenessState.AMBIGUOUS
+            alive = self._process_liveness_probe(owner_pid)
+            if alive is True:
+                return RunLivenessState.ACTIVE
+            if alive is False:
+                return RunLivenessState.TERMINATED
+            return RunLivenessState.AMBIGUOUS
 
     def transition_run(
         self,

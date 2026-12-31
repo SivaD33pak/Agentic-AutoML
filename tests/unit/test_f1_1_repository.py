@@ -38,6 +38,7 @@ def test_no_unrequested_empty_domain_placeholder_packages() -> None:
         "evaluation",
         "reporting",
         "agents",
+        "memory",
     }
     for child in children:
         pkg_dir = src_pkg / child

@@ -245,6 +245,15 @@ python -m uv run pytest --run-docker -m docker -v
 
 ---
 
+## Experiment Memory & Lifecycle Recovery (`E1–E3`, `ST1.2–ST1.4`)
+
+- **ST1.2–ST1.4 Lease, Journal & Deletion Consistency (`agentic_automl.storage.recovery`, `data.repository`, `agents.state_service`, `sandbox.runtime`, `privacy.mappings`):** Low-level JSON state recovery (`load_json_state`/`save_json_state`) and OS process probes (`check_process_alive`) backing D1-owned heartbeat leases, A1 restart liveness reconciliation (`WorkflowStateService.get_run_liveness`), P4 execution termination (`P4ExecutionTerminator`), and durable version/dataset deletion journals requiring confirmed original data deletion, exact-version `D4` mapping cleanup (`confirmed`/`pending`/`failed`), and `E1` unavailability updates before reporting `DELETED`.
+- **E1 Experiment Storage & History (`agentic_automl.memory.repository`, `migrations`, `schemas`):** Local SQLite relational store (`experiments.sqlite3`) with versioned forward migrations, transactional multi-write rollback, integrity/foreign-key checks, idempotent event ingestion, privacy-safe contextual metrics (strictly separating `training`/`validation`/`cross_validation`/`final_test`), controlled F3/S3 artifact references, and ST1.4 `mark_versions_unavailable` preserving historical records.
+- **E2 Experience Retrieval & Knowledge Extraction (`agentic_automl.memory.retrieval`):** Structured compatibility matching across task, dataset scale/features/quality, evaluation protocol, resource fit, and evidence completeness; deterministic bounded ranking across successful, failed, partial, and inconclusive cases; separation of `OBSERVED_RESULT`, `RECURRING_PATTERN`, and `POSSIBLE_EXPLANATION`; and D4 private/shared access enforcement excluding `FINAL_TEST` evidence.
+- **E3 Experience-Aware Planning (`agentic_automl.memory.experience_planner`):** Multi-dimension applicability assessment (`strong`/`cautious`/`ignore`), bounded `A2` advisory hints, bounded `A3` prioritization deltas (never overriding budgets or feasibility), `A4` historical caution signals, auditable `ExperienceInfluenceRecord` traces, safe non-memory fallbacks, and memory-off ablation toggles (`AGENTIC_AUTOML_MEMORY_E3_ENABLE_EXPERIENCE_PLANNING` / `disable_memory_influence`).
+
+---
+
 ## Startup Check, Testing & Coverage (`T1.1`)
 
 Run the isolated foundational startup check:

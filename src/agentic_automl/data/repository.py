@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import uuid
 from pathlib import Path
@@ -43,9 +42,10 @@ from agentic_automl.data.settings import DataIntakeSettings
 from agentic_automl.storage import (
     StorageError,
     atomic_write_bytes,
-    atomic_write_text,
     cleanup_interrupted_temp_files,
+    load_json_state,
     safe_delete_directory,
+    save_json_state,
     sha256_bytes,
     validate_managed_path,
     verify_file_integrity,
@@ -117,21 +117,38 @@ class DatasetManager:
         )
 
     def _load_registry(self) -> dict[str, DatasetRecord]:
-        path = self._state_path(_REGISTRY_FILE)
-        if not path.exists():
+        res = load_json_state(
+            self._workspace,
+            _REGISTRY_FILE,
+            area=WorkspaceArea.DATASETS,
+        )
+        if not res.ok:
+            raise DataError(
+                make_data_error(
+                    DataErrorCode.INTEGRITY_FAILED,
+                    "Failed to load D1 dataset registry safely",
+                    category=ErrorCategory.PERSISTENCE,
+                    cause=res.error,
+                )
+            )
+        if not res.exists or res.data is None:
             return {}
-        raw = json.loads(path.read_text(encoding="utf-8"))
-        return {
-            k: DatasetRecord.model_validate(v)
-            for k, v in raw.items()
-        }
+        if not isinstance(res.data, dict):
+            raise DataError(
+                make_data_error(
+                    DataErrorCode.INTEGRITY_FAILED,
+                    "D1 dataset registry root must be a JSON object",
+                    category=ErrorCategory.PERSISTENCE,
+                )
+            )
+        return {k: DatasetRecord.model_validate(v) for k, v in res.data.items()}
 
     def _save_registry(self, registry: dict[str, DatasetRecord]) -> None:
         payload = {k: v.model_dump(mode="json") for k, v in registry.items()}
-        outcome = atomic_write_text(
+        outcome = save_json_state(
             self._workspace,
             _REGISTRY_FILE,
-            json.dumps(payload, indent=2, sort_keys=True),
+            payload,
             area=WorkspaceArea.DATASETS,
         )
         if not outcome.ok:
@@ -145,21 +162,38 @@ class DatasetManager:
             )
 
     def _load_leases(self) -> dict[str, DatasetAccessLease]:
-        path = self._state_path(_LEASES_FILE)
-        if not path.exists():
+        res = load_json_state(
+            self._workspace,
+            _LEASES_FILE,
+            area=WorkspaceArea.DATASETS,
+        )
+        if not res.ok:
+            raise DataError(
+                make_data_error(
+                    DataErrorCode.INTEGRITY_FAILED,
+                    "Failed to load D1 dataset leases safely",
+                    category=ErrorCategory.PERSISTENCE,
+                    cause=res.error,
+                )
+            )
+        if not res.exists or res.data is None:
             return {}
-        raw = json.loads(path.read_text(encoding="utf-8"))
-        return {
-            k: DatasetAccessLease.model_validate(v)
-            for k, v in raw.items()
-        }
+        if not isinstance(res.data, dict):
+            raise DataError(
+                make_data_error(
+                    DataErrorCode.INTEGRITY_FAILED,
+                    "D1 dataset leases root must be a JSON object",
+                    category=ErrorCategory.PERSISTENCE,
+                )
+            )
+        return {k: DatasetAccessLease.model_validate(v) for k, v in res.data.items()}
 
     def _save_leases(self, leases: dict[str, DatasetAccessLease]) -> None:
         payload = {k: v.model_dump(mode="json") for k, v in leases.items()}
-        outcome = atomic_write_text(
+        outcome = save_json_state(
             self._workspace,
             _LEASES_FILE,
-            json.dumps(payload, indent=2, sort_keys=True),
+            payload,
             area=WorkspaceArea.DATASETS,
         )
         if not outcome.ok:
@@ -173,21 +207,38 @@ class DatasetManager:
             )
 
     def _load_journals(self) -> dict[str, DeletionJournalEntry]:
-        path = self._state_path(_JOURNAL_FILE)
-        if not path.exists():
+        res = load_json_state(
+            self._workspace,
+            _JOURNAL_FILE,
+            area=WorkspaceArea.DATASETS,
+        )
+        if not res.ok:
+            raise DataError(
+                make_data_error(
+                    DataErrorCode.INTEGRITY_FAILED,
+                    "Failed to load D1 deletion journal safely",
+                    category=ErrorCategory.PERSISTENCE,
+                    cause=res.error,
+                )
+            )
+        if not res.exists or res.data is None:
             return {}
-        raw = json.loads(path.read_text(encoding="utf-8"))
-        return {
-            k: DeletionJournalEntry.model_validate(v)
-            for k, v in raw.items()
-        }
+        if not isinstance(res.data, dict):
+            raise DataError(
+                make_data_error(
+                    DataErrorCode.INTEGRITY_FAILED,
+                    "D1 deletion journal root must be a JSON object",
+                    category=ErrorCategory.PERSISTENCE,
+                )
+            )
+        return {k: DeletionJournalEntry.model_validate(v) for k, v in res.data.items()}
 
     def _save_journals(self, journals: dict[str, DeletionJournalEntry]) -> None:
         payload = {k: v.model_dump(mode="json") for k, v in journals.items()}
-        outcome = atomic_write_text(
+        outcome = save_json_state(
             self._workspace,
             _JOURNAL_FILE,
-            json.dumps(payload, indent=2, sort_keys=True),
+            payload,
             area=WorkspaceArea.DATASETS,
         )
         if not outcome.ok:
@@ -669,6 +720,8 @@ class DatasetManager:
         *,
         run_id: str,
         holder: str = "P4",
+        owner_pid: int | None = None,
+        container_name: str | None = None,
     ) -> DatasetAccessLease:
         """Acquire a persisted exact-version lease; blocked once DELETION_PENDING."""
         ds = self.get_dataset(dataset_id)
@@ -699,6 +752,9 @@ class DatasetManager:
                 run_id=run_id,
                 holder=holder,
                 status=LeaseStatus.ACTIVE,
+                owner_pid=owner_pid,
+                container_name=container_name,
+                heartbeat_count=0,
                 acquired_at=now,
                 last_heartbeat_at=now,
             )
@@ -738,7 +794,12 @@ class DatasetManager:
                     details={"lease_id": lease_id, "status": lease.status.value},
                 )
             )
-        updated = lease.model_copy(update={"last_heartbeat_at": utc_now()})
+        updated = lease.model_copy(
+            update={
+                "last_heartbeat_at": utc_now(),
+                "heartbeat_count": lease.heartbeat_count + 1,
+            }
+        )
         leases[lease_id] = updated
         self._save_leases(leases)
         return updated
@@ -795,6 +856,7 @@ class DatasetManager:
         *,
         liveness_provider: RunLifecycleProvider,
         terminator: ExecutionTerminator | None = None,
+        version_id: str | None = None,
     ) -> tuple[DatasetAccessLease, ...]:
         """Reconcile persisted leases against authoritative A1 run/process evidence."""
         leases = self._load_leases()
@@ -804,7 +866,13 @@ class DatasetManager:
         for lease_id, lease in list(leases.items()):
             if lease.dataset_id != dataset_id or lease.status != LeaseStatus.ACTIVE:
                 continue
-            state = liveness_provider.get_run_liveness(lease.run_id)
+            if version_id is not None and lease.version_id != version_id:
+                continue
+            try:
+                state = liveness_provider.get_run_liveness(lease.run_id)
+            except Exception:  # noqa: BLE001
+                state = RunLivenessState.AMBIGUOUS
+
             if state in {RunLivenessState.COMPLETED, RunLivenessState.TERMINATED}:
                 updated = lease.model_copy(
                     update={
@@ -817,11 +885,16 @@ class DatasetManager:
                 reconciled.append(updated)
                 changed = True
             elif state == RunLivenessState.ACTIVE and terminator is not None:
-                terminated = terminator.terminate_run(
-                    lease.run_id,
-                    dataset_id=lease.dataset_id,
-                    version_id=lease.version_id,
-                )
+                try:
+                    terminated = bool(
+                        terminator.terminate_run(
+                            lease.run_id,
+                            dataset_id=lease.dataset_id,
+                            version_id=lease.version_id,
+                        )
+                    )
+                except Exception:  # noqa: BLE001
+                    terminated = False
                 if terminated:
                     updated = lease.model_copy(
                         update={
@@ -843,6 +916,28 @@ class DatasetManager:
         if changed:
             self._save_leases(leases)
         return tuple(reconciled)
+
+    def reconcile_all_leases(
+        self,
+        *,
+        liveness_provider: RunLifecycleProvider,
+        terminator: ExecutionTerminator | None = None,
+    ) -> tuple[DatasetAccessLease, ...]:
+        """Reconcile active persisted leases across all datasets after restart."""
+        leases = self._load_leases()
+        dataset_ids = sorted(
+            {lease.dataset_id for lease in leases.values() if lease.status == LeaseStatus.ACTIVE}
+        )
+        results: list[DatasetAccessLease] = []
+        for ds_id in dataset_ids:
+            results.extend(
+                self.reconcile_leases(
+                    ds_id,
+                    liveness_provider=liveness_provider,
+                    terminator=terminator,
+                )
+            )
+        return tuple(results)
 
     # ------------------------------------------------------------------
     # Durable deletion journal & coordinated completion (D1.5)
@@ -1057,6 +1152,7 @@ class DatasetManager:
         e1_handler: HistoryAvailabilityHandler,
         liveness_provider: RunLifecycleProvider | None = None,
         terminator: ExecutionTerminator | None = None,
+        force_retry: bool = False,
     ) -> DeletionJournalEntry:
         """Advance a journalled deletion operation idempotently across restart recovery."""
         journals = self._load_journals()
@@ -1071,6 +1167,28 @@ class DatasetManager:
         entry = journals[deletion_id]
         if entry.is_complete:
             return entry
+
+        if entry.retry_count >= entry.max_retries and not force_retry:
+            exhausted_entry = entry.model_copy(
+                update={
+                    "retry_exhausted": True,
+                    "last_error": make_data_error(
+                        DataErrorCode.DELETION_BLOCKED,
+                        f"Deletion retry budget exhausted ({entry.retry_count}/"
+                        f"{entry.max_retries}); remaining steps remain incomplete",
+                        category=ErrorCategory.PERSISTENCE,
+                        retryable=False,
+                        details={
+                            "retry_count": entry.retry_count,
+                            "max_retries": entry.max_retries,
+                        },
+                    ),
+                    "updated_at": utc_now(),
+                }
+            )
+            journals[deletion_id] = exhausted_entry
+            self._save_journals(journals)
+            return exhausted_entry
 
         if liveness_provider is not None:
             self.reconcile_leases(
@@ -1146,6 +1264,13 @@ class DatasetManager:
                     affected_version_ids=entry.affected_version_ids,
                     reason=f"D4 handler failed: {type(exc).__name__}",
                 )
+            if tuple(d4_ack.affected_version_ids) != entry.affected_version_ids:
+                d4_ack = DeletionAckResult(
+                    domain="D4",
+                    status=ExternalAckStatus.FAILED,
+                    affected_version_ids=entry.affected_version_ids,
+                    reason="D4 acknowledgement version scope mismatch",
+                )
 
         e1_ack = entry.e1_history_ack
         if e1_ack.status != ExternalAckStatus.CONFIRMED:
@@ -1159,6 +1284,13 @@ class DatasetManager:
                     status=ExternalAckStatus.FAILED,
                     affected_version_ids=entry.affected_version_ids,
                     reason=f"E1 handler failed: {type(exc).__name__}",
+                )
+            if tuple(e1_ack.affected_version_ids) != entry.affected_version_ids:
+                e1_ack = DeletionAckResult(
+                    domain="E1",
+                    status=ExternalAckStatus.FAILED,
+                    affected_version_ids=entry.affected_version_ids,
+                    reason="E1 acknowledgement version scope mismatch",
                 )
 
         all_confirmed = (
@@ -1222,6 +1354,7 @@ class DatasetManager:
                     "original_data_ack": orig_ack,
                     "d4_mapping_ack": d4_ack,
                     "e1_history_ack": e1_ack,
+                    "retry_exhausted": False,
                     "last_error": None,
                     "warning": (
                         "Dataset version(s) deleted; historical experiment records are preserved, "
@@ -1237,19 +1370,25 @@ class DatasetManager:
                 for ack in (orig_ack, d4_ack, e1_ack)
                 if ack.status != ExternalAckStatus.CONFIRMED
             ]
+            next_retry_count = entry.retry_count + 1
+            exhausted = next_retry_count >= entry.max_retries
             updated_entry = entry.model_copy(
                 update={
                     "lifecycle_state": DatasetLifecycleState.DELETING,
                     "original_data_ack": orig_ack,
                     "d4_mapping_ack": d4_ack,
                     "e1_history_ack": e1_ack,
-                    "retry_count": entry.retry_count + 1,
+                    "retry_count": next_retry_count,
+                    "retry_exhausted": exhausted,
                     "last_error": make_data_error(
                         DataErrorCode.DELETION_BLOCKED,
                         "Deletion remains incomplete pending required confirmations",
                         category=ErrorCategory.PERSISTENCE,
-                        retryable=True,
-                        details={"pending_or_failed_domains": incomplete_domains},
+                        retryable=not exhausted,
+                        details={
+                            "pending_or_failed_domains": incomplete_domains,
+                            "retry_exhausted": exhausted,
+                        },
                     ),
                     "updated_at": done_at,
                 }
@@ -1258,3 +1397,28 @@ class DatasetManager:
         journals[deletion_id] = updated_entry
         self._save_journals(journals)
         return updated_entry
+
+    def resume_pending_deletions(
+        self,
+        *,
+        d4_handler: MappingDeletionHandler,
+        e1_handler: HistoryAvailabilityHandler,
+        liveness_provider: RunLifecycleProvider | None = None,
+        terminator: ExecutionTerminator | None = None,
+    ) -> tuple[DeletionJournalEntry, ...]:
+        """Idempotently resume all incomplete deletion journal entries after restart."""
+        journals = self._load_journals()
+        resumed: list[DeletionJournalEntry] = []
+        for deletion_id, entry in list(journals.items()):
+            if entry.is_complete:
+                continue
+            resumed.append(
+                self.advance_deletion(
+                    deletion_id,
+                    d4_handler=d4_handler,
+                    e1_handler=e1_handler,
+                    liveness_provider=liveness_provider,
+                    terminator=terminator,
+                )
+            )
+        return tuple(resumed)

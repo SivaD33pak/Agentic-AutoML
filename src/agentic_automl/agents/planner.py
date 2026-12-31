@@ -635,6 +635,18 @@ class ExperimentPlanner:
                 c for c in candidates if c[0] not in request.constraints.forbidden_estimators
             ]
 
+        # Lightly prioritize positively hinted estimators from advisory experience without
+        # removing diverse unexplored families.
+        if context.experience_refs:
+            hinted_ests = {
+                cand_id
+                for cand_id, *_ in candidates
+                for ref in context.experience_refs
+                if "failure_caution" not in ref.note and cand_id in ref.note
+            }
+            if hinted_ests:
+                candidates.sort(key=lambda item: (item[0] not in hinted_ests,))
+
         # On top-up requests, prioritize model families not already explored.
         if request.is_top_up and request.existing_model_families:
             seen_fams = set(request.existing_model_families)

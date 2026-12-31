@@ -793,3 +793,70 @@ class SandboxManager:
             finished_at=utc_now(),
             error=err_info,
         )
+
+
+class P4ExecutionTerminator:
+    """Authoritative P4 execution terminator implementing D1's ExecutionTerminator protocol."""
+
+    def __init__(self, adapter: SandboxRuntimeAdapter | None = None) -> None:
+        self._adapter = adapter if adapter is not None else DockerCliSandboxAdapter()
+        self._lock = threading.RLock()
+        self._executions: dict[str, list[tuple[str | None, threading.Event | None]]] = {}
+
+    def register_execution(
+        self,
+        run_id: str,
+        *,
+        container_name: str | None = None,
+        cancel_event: threading.Event | None = None,
+    ) -> None:
+        """Track an active sandbox container or cancellation event for a run."""
+        with self._lock:
+            entries = self._executions.setdefault(run_id, [])
+            entry = (container_name, cancel_event)
+            if entry not in entries:
+                entries.append(entry)
+
+    def unregister_execution(
+        self,
+        run_id: str,
+        *,
+        container_name: str | None = None,
+    ) -> None:
+        """Remove completed sandbox execution registrations for a run."""
+        with self._lock:
+            if run_id not in self._executions:
+                return
+            if container_name is None:
+                self._executions.pop(run_id, None)
+                return
+            remaining = [
+                entry for entry in self._executions[run_id] if entry[0] != container_name
+            ]
+            if remaining:
+                self._executions[run_id] = remaining
+            else:
+                self._executions.pop(run_id, None)
+
+    def terminate_run(self, run_id: str, *, dataset_id: str, version_id: str) -> bool:
+        """Signal cooperative cancellation and verify container cleanup for an active run."""
+        del dataset_id, version_id  # Scope is tracked by D1; P4 owns execution cleanup.
+        with self._lock:
+            entries = list(self._executions.get(run_id, ()))
+        if not entries:
+            return False
+
+        all_ok = True
+        for container_name, cancel_event in entries:
+            if cancel_event is not None:
+                cancel_event.set()
+            if container_name is not None:
+                try:
+                    cleaned, _ = self._adapter.cleanup_container(container_name)
+                except Exception:  # noqa: BLE001
+                    cleaned = False
+                if not cleaned:
+                    all_ok = False
+        if all_ok:
+            self.unregister_execution(run_id)
+        return all_ok

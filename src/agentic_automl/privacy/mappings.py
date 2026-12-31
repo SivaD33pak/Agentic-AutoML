@@ -149,9 +149,14 @@ class ProtectedMappingStore:
             mapping_rel = self._rel_path(dataset_id, ver_id)
             del_outcome = safe_delete_file(self._workspace, mapping_rel, missing_ok=True)
             if not del_outcome.ok:
+                status = (
+                    ExternalAckStatus.PENDING
+                    if (del_outcome.error is not None and del_outcome.error.retryable)
+                    else ExternalAckStatus.FAILED
+                )
                 return DeletionAckResult(
                     domain="D4",
-                    status=ExternalAckStatus.FAILED,
+                    status=status,
                     affected_version_ids=version_ids,
                     reason=f"Failed to delete protected mapping for version '{ver_id}'",
                 )
@@ -160,9 +165,14 @@ class ProtectedMappingStore:
                 self._workspace, self._override_rel_path(dataset_id, ver_id), missing_ok=True
             )
             if not override_outcome.ok:
+                status = (
+                    ExternalAckStatus.PENDING
+                    if (override_outcome.error is not None and override_outcome.error.retryable)
+                    else ExternalAckStatus.FAILED
+                )
                 return DeletionAckResult(
                     domain="D4",
-                    status=ExternalAckStatus.FAILED,
+                    status=status,
                     affected_version_ids=version_ids,
                     reason=f"Failed to delete privacy overrides for version '{ver_id}'",
                 )
@@ -173,9 +183,17 @@ class ProtectedMappingStore:
                 missing_ok=True,
             )
             if not sanitized_outcome.ok:
+                status = (
+                    ExternalAckStatus.PENDING
+                    if (
+                        sanitized_outcome.error is not None
+                        and sanitized_outcome.error.retryable
+                    )
+                    else ExternalAckStatus.FAILED
+                )
                 return DeletionAckResult(
                     domain="D4",
-                    status=ExternalAckStatus.FAILED,
+                    status=status,
                     affected_version_ids=version_ids,
                     reason=f"Failed to delete sanitized context cache for version '{ver_id}'",
                 )
