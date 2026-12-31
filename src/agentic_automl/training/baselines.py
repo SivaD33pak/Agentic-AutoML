@@ -12,9 +12,7 @@ from agentic_automl.pipelines import (
     StepSpec,
 )
 
-_NUMERICAL_TYPES = frozenset(
-    {LogicalColumnType.INTEGER, LogicalColumnType.FLOAT, LogicalColumnType.BOOLEAN}
-)
+_NUMERICAL_TYPES = frozenset({LogicalColumnType.INTEGER, LogicalColumnType.FLOAT})
 
 
 def build_baseline_pipeline_spec(

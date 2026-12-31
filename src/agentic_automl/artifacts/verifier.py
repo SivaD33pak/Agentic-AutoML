@@ -54,7 +54,7 @@ def build_synthetic_smoke_input(schema: InputFeatureSchema, *, rows: int = 2) ->
         ltype = col.logical_type.lower()
         if col.role == "numerical" or ltype in {"integer", "float", "boolean"}:
             if ltype == "boolean":
-                data[col.name] = [False if i % 2 == 0 else True for i in range(rows)]
+                data[col.name] = [i % 2 != 0 for i in range(rows)]
             elif ltype == "integer":
                 data[col.name] = [i + 1 for i in range(rows)]
             else:

@@ -858,7 +858,9 @@ class ExperimentRepository:
 
             plan_by_id: dict[str, ExperimentPlan] = {}
             plan_by_est: dict[str, ExperimentPlan] = {}
-            for plan in plans:
+            all_plan_ids = {p.plan_id for p in plans}
+            sorted_plans = sorted(plans, key=lambda p: (p.plan_version, p.plan_id))
+            for plan in sorted_plans:
                 plan_by_id[plan.plan_id] = plan
                 plan_by_est[plan.model.estimator.component_id] = plan
                 prep_steps = tuple(
@@ -869,12 +871,15 @@ class ExperimentRepository:
                     if plan.feature_processing.feature_selection is not None
                     else None
                 )
+                eff_parent_id = (
+                    plan.parent_plan_id if plan.parent_plan_id in all_plan_ids else None
+                )
                 repo.record_plan(
                     ExperimentPlanRecord(
                         plan_id=plan.plan_id,
                         run_id=run_record.run_id,
                         plan_version=plan.plan_version,
-                        parent_plan_id=plan.parent_plan_id,
+                        parent_plan_id=eff_parent_id,
                         model_family=plan.model.model_family,
                         estimator_id=plan.model.estimator.component_id,
                         preprocessing_steps=prep_steps,

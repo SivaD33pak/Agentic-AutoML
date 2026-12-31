@@ -43,3 +43,7 @@ Thumbs.db
 
 # Local-only governance and planning documents (not pushed to GitHub)
 00. System Architecture & Project Governance/
+
+# Benchmark cache and temporary workspaces (results/ and source files stay tracked)
+benchmarks/cache/
+benchmarks/workspaces/

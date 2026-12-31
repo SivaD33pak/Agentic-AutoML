@@ -57,9 +57,7 @@ from agentic_automl.pipelines import (
 from agentic_automl.privacy import DestinationKind, PrivacyAssessment, PrivacyController
 from agentic_automl.training.metrics import get_metric_direction, resolve_primary_metric
 
-_NUMERICAL_TYPES = frozenset(
-    {LogicalColumnType.INTEGER, LogicalColumnType.FLOAT, LogicalColumnType.BOOLEAN}
-)
+_NUMERICAL_TYPES = frozenset({LogicalColumnType.INTEGER, LogicalColumnType.FLOAT})
 
 _TASK_MAP = {
     TaskType.BINARY_CLASSIFICATION: PipelineTaskType.BINARY_CLASSIFICATION,
@@ -276,14 +274,12 @@ class ExperimentPlanner:
                     )
                 )
 
-    def _build_llm_prompt(
+    def _allowed_component_lists(
         self,
-        context: PlanningContext,
         request: PlanGenerationRequest,
         *,
         task_type: PipelineTaskType,
-    ) -> tuple[str, str]:
-        assert context.privacy_assessment.sanitized_context is not None
+    ) -> tuple[list[str], list[str], list[str], list[str]]:
         allowed_estimators = [e.component_id for e in self._registry.list_estimators(task_type)]
         if request.constraints.allowed_estimators:
             allowed_estimators = [
@@ -310,6 +306,20 @@ class ExperimentPlanner:
             c.component_id
             for c in self._registry.list_by_role(ComponentRole.FEATURE_SELECTOR)
         ]
+        return allowed_estimators, num_steps, cat_steps, selectors
+
+    def _build_llm_prompt(
+        self,
+        context: PlanningContext,
+        request: PlanGenerationRequest,
+        *,
+        task_type: PipelineTaskType,
+    ) -> tuple[str, str]:
+        assert context.privacy_assessment.sanitized_context is not None
+        allowed_estimators, num_steps, cat_steps, selectors = self._allowed_component_lists(
+            request, task_type=task_type
+        )
+        num_cols, cat_cols = _split_columns(context.dataset_profile)
 
         sanitized_summary = context.privacy_assessment.sanitized_context.model_dump(mode="json")
         prompt_payload = {
@@ -323,6 +333,8 @@ class ExperimentPlanner:
             ),
             "authorized_allowance": request.authorized_allowance,
             "prefer_lightweight": request.constraints.prefer_lightweight,
+            "has_numerical_columns": bool(num_cols),
+            "has_categorical_columns": bool(cat_cols),
             "existing_model_families": list(request.existing_model_families),
             "preferred_metric": (
                 request.constraints.preferred_metric
@@ -340,8 +352,15 @@ class ExperimentPlanner:
         system_prompt = (
             "You are A2 Experiment Plan Generator for tabular AutoML. "
             "Propose up to authorized_allowance diverse, feasible ML experiment strategies "
-            "using ONLY the provided allowlisted component IDs and sanitized dataset metadata. "
-            "Never output executable Python code or raw data."
+            "using ONLY exact string IDs copied verbatim from allowed_estimators, "
+            "allowed_numerical_steps, allowed_categorical_steps, and allowed_feature_selectors. "
+            "Never invent placeholder names. "
+            "When has_numerical_columns is true, include a numerical imputer "
+            "(e.g., [\"num_imputer_median\", \"scaler_standard\"]) in numerical_step_ids. "
+            "When has_categorical_columns is true, include a categorical imputer and encoder "
+            "(e.g., [\"cat_imputer_most_frequent\", \"encoder_onehot\"]) in categorical_step_ids. "
+            "Never output executable Python code or raw data. "
+            "Keep rationales and assumptions concise (one short sentence each)."
         )
         user_prompt = (
             f"Objective summary: {context.user_request.objective_original}\n"
@@ -727,14 +746,19 @@ class ExperimentPlanner:
             }
             for issue in report.issues
         ]
-        allowed_estimators = [e.component_id for e in self._registry.list_estimators(task_type)]
+        allowed_estimators, num_steps, cat_steps, _ = self._allowed_component_lists(
+            request, task_type=task_type
+        )
         sys_msg = (
-            "Fix the invalid AutoML experiment strategy using ONLY the provided allowlisted "
-            "component IDs and valid task metrics."
+            "Fix the invalid AutoML experiment strategy using ONLY exact IDs copied verbatim "
+            "from the provided allowed lists and valid task metrics."
         )
         usr_msg = (
             f"Previous strategy failed validation with issues: {json.dumps(issue_summary)}\n"
             f"Allowed estimators: {allowed_estimators}\n"
+            f"Allowed numerical steps: {num_steps}\n"
+            f"Allowed categorical steps: {cat_steps}\n"
+            f"Has numerical columns: {bool(num_cols)}; has categorical columns: {bool(cat_cols)}\n"
             f"Task type: {task_type.value}; metric: {plan.evaluation.primary_metric}\n"
             f"Original model_family={plan.model.model_family}, "
             f"estimator={plan.model.estimator.component_id}"

@@ -74,6 +74,14 @@ def execute_m1_training_in_sandbox(
         encoding=job.dataset_encoding,
         header=header_arg,
     )
+    for col in df.columns:
+        if col != job.target_column and pd.api.types.is_bool_dtype(df[col]):
+            df[col] = (
+                df[col]
+                .astype("object")
+                .where(df[col].notna(), None)
+                .map(lambda v: None if v is None else str(v).lower())
+            )
 
     executor = TrainingExecutor()
     if job.evaluation_scope == EvaluationScope.FINAL_TEST:

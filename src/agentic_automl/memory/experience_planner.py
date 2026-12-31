@@ -173,17 +173,18 @@ class ExperienceAwarePlanner:
         p1_task = _task_to_pipeline_task(task_type)
         pipe_ok = True
         if item.estimator_id is not None:
-            comp = self._registry.get(item.estimator_id)
-            if comp is None:
+            if not self._registry.has(item.estimator_id):
                 pipe_ok = False
                 differences.append(f"Estimator '{item.estimator_id}' is not in P1 registry")
-            elif p1_task is not None and p1_task not in comp.supported_tasks:
-                pipe_ok = False
-                differences.append(
-                    f"Estimator '{item.estimator_id}' does not support '{p1_task.value}'"
-                )
             else:
-                matches.append(f"Estimator '{item.estimator_id}' is allowlisted in P1")
+                comp = self._registry.get(item.estimator_id)
+                if p1_task is not None and p1_task not in comp.supported_tasks:
+                    pipe_ok = False
+                    differences.append(
+                        f"Estimator '{item.estimator_id}' does not support '{p1_task.value}'"
+                    )
+                else:
+                    matches.append(f"Estimator '{item.estimator_id}' is allowlisted in P1")
 
         for step_id in item.preprocessing_steps:
             if not self._registry.has(step_id):

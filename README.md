@@ -9,7 +9,7 @@ A lightweight, local-first, CPU-capable multi-agent AutoML framework for tabular
 
 - **Supported tasks:** Tabular CSV classification and regression.
 - **Execution model:** Local-first modular monolith (`src/agentic_automl/`), CPU-first operation, free/open-source tooling.
-- **Current foundation status:** Section 02 (**F1**, **F3**, **F2**), **T1.1** (pytest & coverage foundation), Section 10 (**ST1.1–ST1.4** shared filesystem, lease recovery & deletion journal), Section 03 (**D1–D4**), Section 05 (**P1–P4**), Section 06 (**M1–M5**), Section 04 (**A1–A4**), Section 07 (**E1–E3** SQLite experiment memory & experience planning), and Section 08 (**S3**, **S1**, **S2** verified model artifacts, Streamlit workspace & 5-section results dashboard) are implemented; benchmark/ablation evaluation (**T1.2–T4**) follows in Wave 8.
+- **Current foundation status:** All 8 waves are complete (`F1–F3`, `ST1.1–ST1.4`, `D1–D4`, `P1–P4`, `M1–M5`, `A1–A4`, `E1–E3`, `S1–S3`, and Section 09 `T1–T4` unit/integration/benchmark/ablation/resource verification).
 
 ## Repository Structure
 
@@ -33,6 +33,14 @@ A lightweight, local-first, CPU-capable multi-agent AutoML framework for tabular
 │       ├── memory/            # E1–E3 — SQLite experiment history, case retrieval & experience planning
 │       ├── artifacts/         # S3 — Finalized fitted pipeline packaging, manifest & trusted verification
 │       └── ui/                # S1–S2 — Local Streamlit workspace, run controls & results dashboard
+├── benchmarks/
+│   ├── protocol.py            # T3.1 — Curated 8-dataset tabular benchmark suite & SplitManager alignment
+│   ├── baselines.py           # T3.2 — Dummy, Fixed sklearn RF, and FLAML CPU comparators
+│   ├── runner.py              # T3.3 — Comparable T3 benchmark execution harness
+│   ├── analysis.py            # T3.4 — Summary tables, wins/losses, mean ranks & markdown report
+│   ├── ablations.py           # T4.1–T4.3 — Reference & 5 one-mechanism-at-a-time ablations + probes
+│   ├── profiling.py           # T4.4 — 3-tier budget sensitivity & CPU/RAM/LLM resource profiling
+│   └── results/               # Retained empirical T3 & T4 raw JSON, summaries & markdown reports
 ├── docker/
 │   └── sandbox.Dockerfile     # Prebuilt non-root runtime image for Option A sandbox execution
 ├── tests/
@@ -282,6 +290,30 @@ Run the live local Ollama integration test (requires Ollama running locally with
 ```powershell
 ollama list
 python -m uv run pytest --run-ollama -m ollama -v
+```
+
+---
+
+## Benchmarks & Ablations (`T3–T4`)
+
+Install the optional `benchmark` dependency group (`flaml[automl]`, `psutil`):
+
+```powershell
+python -m uv sync --locked --group benchmark
+```
+
+Run the 8-dataset `T3` comparative benchmark (with local Ollama running) and generate the analysis report (`benchmarks/results/t3_benchmark_report.md`):
+
+```powershell
+python -m uv run python -m benchmarks.runner --llm-mode ollama --seeds 42,43
+python -m uv run python -m benchmarks.analysis
+```
+
+Run the `T4` 5-mechanism ablation suite, synthetic validation/privacy probes, and 3-tier budget/resource profiling (`benchmarks/results/t4_ablation_report.md`):
+
+```powershell
+python -m uv run python -m benchmarks.ablations --llm-mode ollama --seeds 42,43,44
+python -m uv run python -m benchmarks.profiling --llm-mode ollama --seeds 42,43,44
 ```
 
 ---

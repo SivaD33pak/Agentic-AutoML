@@ -73,6 +73,7 @@ from agentic_automl.hpo import (
     HPOSummaryResult,
     OptimizationController,
     SamplerKind,
+    SearchSpaceManager,
 )
 from agentic_automl.llm import LLMProvider
 from agentic_automl.pipelines import PipelineSpecification, PipelineTaskType
@@ -284,10 +285,11 @@ class AutoMLOrchestrator:
             random_state=random_seed,
         )
         exp_id = f"exp_{uuid.uuid4().hex[:10]}"
-        task_dl = deadline.task_deadline(allocation.timeout_seconds)
+        eff_alloc_timeout = min(allocation.timeout_seconds, budget_mgr.policy.task_timeout_seconds)
+        task_dl = deadline.task_deadline(eff_alloc_timeout)
         svc_timeout = deadline.service_timeout_seconds(
             task_deadline_at=task_dl,
-            requested_service_seconds=allocation.timeout_seconds,
+            requested_service_seconds=eff_alloc_timeout,
         )
         policy = SandboxExecutionPolicy(
             image="agentic-automl-sandbox:latest",
@@ -882,6 +884,24 @@ class AutoMLOrchestrator:
 
                 if hpo_sum is not None:
                     all_hpo_summaries.append(hpo_sum)
+                    seen_cids = {s.candidate_id for s in all_specs}
+                    base_for_trials = plan.to_pipeline_specification(
+                        candidate_id=alloc.candidate_id,
+                        run_id=run_id,
+                        task_id=plan.task_id,
+                        random_state=random_seed,
+                    )
+                    search_mgr = SearchSpaceManager()
+                    for trial_rec in hpo_sum.trials:
+                        if trial_rec.trial_candidate_id not in seen_cids:
+                            all_specs.append(
+                                search_mgr.apply_trial_params(
+                                    base_for_trials,
+                                    trial_rec.params,
+                                    trial_candidate_id=trial_rec.trial_candidate_id,
+                                )
+                            )
+                            seen_cids.add(trial_rec.trial_candidate_id)
                     if hpo_sum.best_training_result is not None:
                         self._state.transition_candidate(
                             run_id,

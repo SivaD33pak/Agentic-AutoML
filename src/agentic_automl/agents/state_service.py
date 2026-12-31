@@ -144,6 +144,7 @@ RUN_TRANSITIONS: dict[RunState, frozenset[RunState]] = {
             RunState.PLANNING,
             RunState.SELECTING_CANDIDATES,
             RunState.EXECUTING_CANDIDATES,
+            RunState.EVALUATING,
             RunState.REPORTING,
             RunState.CANCELLING,
             RunState.COMPLETED,

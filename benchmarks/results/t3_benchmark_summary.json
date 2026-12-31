@@ -1,0 +1,599 @@
+{
+  "protocol": {
+    "version": "1.0",
+    "seeds": [
+      42,
+      43
+    ],
+    "test_size": 0.2,
+    "cv_folds": 3,
+    "llm_mode": "ollama",
+    "flaml_time_budget_seconds": 15.0,
+    "agentic_run_timeout_seconds": 150.0,
+    "agentic_max_candidates": 3,
+    "agentic_max_total_experiments": 6,
+    "protocol_deviations": [
+      "Sandbox execution uses Option A in-process P4+P3+M1 worker adapter (P4 ArtifactValidator & PolicyEnforcer remain active; Docker container launch omitted during benchmark sweep to avoid per-trial container overhead).",
+      "Column names normalized to ASCII alphanumeric/underscore identifiers and string binary labels mapped to 0/1 identically across all comparators.",
+      "FLAML uses estimator_list=['lgbm', 'rf', 'xgboost', 'extra_tree'] to avoid upstream flaml==2.8.0 / scikit-learn==1.10.0 LogisticRegression(n_jobs=...) incompatibility."
+    ],
+    "documented_exclusions": [
+      {
+        "dataset": "boston_housing",
+        "reason": "Deprecated in scikit-learn due to ethical/racial-segregation concerns."
+      },
+      {
+        "dataset": "titanic (OpenML 40945)",
+        "reason": "Contains post-hoc target-leakage columns ('boat', 'body', 'home.dest') requiring domain-specific feature dropping outside generic AutoML scope."
+      },
+      {
+        "dataset": "adult / covertype (>20k rows)",
+        "reason": "Excluded from initial CPU-first MVP suite so 4 comparators x multiple seeds complete within bounded local student-hardware budgets."
+      }
+    ]
+  },
+  "environment": {
+    "captured_at_utc": "2026-12-31T17:27:15.686628+00:00",
+    "protocol_version": "1.0",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "machine": "AMD64",
+    "python_version": "3.13.1",
+    "cpu_count_logical": 24,
+    "ram_total_gb": 15.71,
+    "package_versions": {
+      "numpy": "2.6.0",
+      "pandas": "2.3.3",
+      "scikit-learn": "1.10.0",
+      "optuna": "4.9.0",
+      "shap": "0.54.1",
+      "flaml": "2.8.0",
+      "psutil": "7.2.2",
+      "pydantic": "2.14.4"
+    },
+    "ollama_model": "qwen2.5:3b",
+    "sandbox_execution_mode": "option_a_inprocess_p4_validated"
+  },
+  "flaml_feasibility": {
+    "comparator_name": "flaml",
+    "decision": "SELECTED",
+    "package_versions": {
+      "flaml": "2.8.0",
+      "lightgbm": "4.7.0",
+      "xgboost": "2.1.4",
+      "scikit-learn": "1.10.0",
+      "pandas": "2.3.3"
+    },
+    "classification_smoke_ok": true,
+    "regression_smoke_ok": true,
+    "smoke_duration_seconds": 6.097,
+    "smoke_peak_rss_mb": 346.77,
+    "notes": "FLAML runs locally on CPU (n_jobs=1) with dev-only Categorical encoding and zero cloud/GPU dependencies.",
+    "error_message": null
+  },
+  "per_dataset_summary": [
+    {
+      "dataset": "breast_cancer",
+      "task_type": "binary_classification",
+      "primary_metric": "roc_auc",
+      "direction": "maximize",
+      "comparators": {
+        "agentic_automl": {
+          "mean_score": 0.9881,
+          "std_score": 0.0112,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 18.4785,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        },
+        "dummy": {
+          "mean_score": 0.5,
+          "std_score": 0.0,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 0.0066,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        },
+        "fixed_sklearn": {
+          "mean_score": 0.9821,
+          "std_score": 0.0165,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 0.0968,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        },
+        "flaml": {
+          "mean_score": 0.9833,
+          "std_score": 0.0175,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 15.0283,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        }
+      },
+      "ranks": {
+        "agentic_automl": 1.0,
+        "flaml": 2.0,
+        "fixed_sklearn": 3.0,
+        "dummy": 4.0
+      }
+    },
+    {
+      "dataset": "wine",
+      "task_type": "multiclass_classification",
+      "primary_metric": "f1_macro",
+      "direction": "maximize",
+      "comparators": {
+        "agentic_automl": {
+          "mean_score": 0.9714,
+          "std_score": 0.0006,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 12.2606,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        },
+        "dummy": {
+          "mean_score": 0.1867,
+          "std_score": 0.0,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 0.0073,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        },
+        "fixed_sklearn": {
+          "mean_score": 0.9859,
+          "std_score": 0.02,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 0.076,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        },
+        "flaml": {
+          "mean_score": 1.0,
+          "std_score": 0.0,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 15.0136,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        }
+      },
+      "ranks": {
+        "flaml": 1.0,
+        "fixed_sklearn": 2.0,
+        "agentic_automl": 3.0,
+        "dummy": 4.0
+      }
+    },
+    {
+      "dataset": "credit_g",
+      "task_type": "binary_classification",
+      "primary_metric": "f1",
+      "direction": "maximize",
+      "comparators": {
+        "agentic_automl": {
+          "mean_score": 0.5896,
+          "std_score": 0.0042,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 15.7642,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        },
+        "dummy": {
+          "mean_score": 0.0,
+          "std_score": 0.0,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 0.0066,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        },
+        "fixed_sklearn": {
+          "mean_score": 0.5218,
+          "std_score": 0.0309,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 0.1276,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        },
+        "flaml": {
+          "mean_score": 0.562,
+          "std_score": 0.0695,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 15.07,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        }
+      },
+      "ranks": {
+        "agentic_automl": 1.0,
+        "flaml": 2.0,
+        "fixed_sklearn": 3.0,
+        "dummy": 4.0
+      }
+    },
+    {
+      "dataset": "colic",
+      "task_type": "binary_classification",
+      "primary_metric": "f1",
+      "direction": "maximize",
+      "comparators": {
+        "agentic_automl": {
+          "mean_score": 0.9019,
+          "std_score": 0.0152,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 7.3347,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        },
+        "dummy": {
+          "mean_score": 0.7769,
+          "std_score": 0.0,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 0.0071,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        },
+        "fixed_sklearn": {
+          "mean_score": 0.8963,
+          "std_score": 0.0231,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 0.1007,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        },
+        "flaml": {
+          "mean_score": 0.9019,
+          "std_score": 0.0152,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 15.0229,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        }
+      },
+      "ranks": {
+        "agentic_automl": 1.0,
+        "flaml": 2.0,
+        "fixed_sklearn": 3.0,
+        "dummy": 4.0
+      }
+    },
+    {
+      "dataset": "diabetes",
+      "task_type": "regression",
+      "primary_metric": "rmse",
+      "direction": "minimize",
+      "comparators": {
+        "agentic_automl": {
+          "mean_score": 53.6581,
+          "std_score": 0.2762,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 14.1774,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        },
+        "dummy": {
+          "mean_score": 76.1179,
+          "std_score": 4.0948,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 0.0023,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        },
+        "fixed_sklearn": {
+          "mean_score": 57.2264,
+          "std_score": 2.8946,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 0.1167,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        },
+        "flaml": {
+          "mean_score": 53.1339,
+          "std_score": 1.7323,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 15.0283,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        }
+      },
+      "ranks": {
+        "flaml": 1.0,
+        "agentic_automl": 2.0,
+        "fixed_sklearn": 3.0,
+        "dummy": 4.0
+      }
+    },
+    {
+      "dataset": "auto_mpg",
+      "task_type": "regression",
+      "primary_metric": "rmse",
+      "direction": "minimize",
+      "comparators": {
+        "agentic_automl": {
+          "mean_score": 3.0719,
+          "std_score": 0.2926,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 11.2767,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        },
+        "dummy": {
+          "mean_score": 7.5593,
+          "std_score": 0.2997,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 0.002,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        },
+        "fixed_sklearn": {
+          "mean_score": 2.285,
+          "std_score": 0.1391,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 0.0775,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        },
+        "flaml": {
+          "mean_score": 2.3728,
+          "std_score": 0.1018,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 15.0191,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        }
+      },
+      "ranks": {
+        "fixed_sklearn": 1.0,
+        "flaml": 2.0,
+        "agentic_automl": 3.0,
+        "dummy": 4.0
+      }
+    },
+    {
+      "dataset": "abalone",
+      "task_type": "regression",
+      "primary_metric": "rmse",
+      "direction": "minimize",
+      "comparators": {
+        "agentic_automl": {
+          "mean_score": 2.1163,
+          "std_score": 0.1348,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 19.0225,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        },
+        "dummy": {
+          "mean_score": 3.1976,
+          "std_score": 0.1315,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 0.0022,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        },
+        "fixed_sklearn": {
+          "mean_score": 2.1388,
+          "std_score": 0.1469,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 0.7618,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        },
+        "flaml": {
+          "mean_score": 2.1047,
+          "std_score": 0.152,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 15.213,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        }
+      },
+      "ranks": {
+        "flaml": 1.0,
+        "agentic_automl": 2.0,
+        "fixed_sklearn": 3.0,
+        "dummy": 4.0
+      }
+    },
+    {
+      "dataset": "concrete",
+      "task_type": "regression",
+      "primary_metric": "rmse",
+      "direction": "minimize",
+      "comparators": {
+        "agentic_automl": {
+          "mean_score": 10.1499,
+          "std_score": 0.4998,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 13.2278,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        },
+        "dummy": {
+          "mean_score": 16.5125,
+          "std_score": 0.6491,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 0.0022,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        },
+        "fixed_sklearn": {
+          "mean_score": 5.7071,
+          "std_score": 0.0013,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 0.1748,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        },
+        "flaml": {
+          "mean_score": 4.5477,
+          "std_score": 0.8535,
+          "completed_count": 2,
+          "total_count": 2,
+          "mean_duration_s": 15.0232,
+          "statuses": [
+            "completed",
+            "completed"
+          ]
+        }
+      },
+      "ranks": {
+        "flaml": 1.0,
+        "fixed_sklearn": 2.0,
+        "agentic_automl": 3.0,
+        "dummy": 4.0
+      }
+    }
+  ],
+  "wins_losses_agentic_automl": {
+    "vs_dummy": {
+      "win": 8,
+      "loss": 0,
+      "tie": 0,
+      "incomplete": 0
+    },
+    "vs_fixed_sklearn": {
+      "win": 5,
+      "loss": 3,
+      "tie": 0,
+      "incomplete": 0
+    },
+    "vs_flaml": {
+      "win": 2,
+      "loss": 5,
+      "tie": 1,
+      "incomplete": 0
+    }
+  },
+  "supplementary_mean_ranks": {
+    "classification": {
+      "agentic_automl": 1.5,
+      "dummy": 4.0,
+      "fixed_sklearn": 2.75,
+      "flaml": 1.75
+    },
+    "regression": {
+      "agentic_automl": 2.5,
+      "dummy": 4.0,
+      "fixed_sklearn": 2.25,
+      "flaml": 1.25
+    }
+  },
+  "comparator_completion_summary": {
+    "agentic_automl": {
+      "total_runs": 16,
+      "completed_runs": 16,
+      "failed_or_timed_out_runs": 0,
+      "mean_duration_s": 13.9428
+    },
+    "dummy": {
+      "total_runs": 16,
+      "completed_runs": 16,
+      "failed_or_timed_out_runs": 0,
+      "mean_duration_s": 0.0045
+    },
+    "fixed_sklearn": {
+      "total_runs": 16,
+      "completed_runs": 16,
+      "failed_or_timed_out_runs": 0,
+      "mean_duration_s": 0.1915
+    },
+    "flaml": {
+      "total_runs": 16,
+      "completed_runs": 16,
+      "failed_or_timed_out_runs": 0,
+      "mean_duration_s": 15.0523
+    }
+  }
+}
