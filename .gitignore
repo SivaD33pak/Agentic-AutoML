@@ -22,7 +22,7 @@ workspace/
 datasets/
 artifacts/
 !src/agentic_automl/artifacts/
-!src/agentic_automl/artifacts/**
+!src/agentic_automl/artifacts/*.py
 experiments/
 logs/
 temp/
