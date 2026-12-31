@@ -8,6 +8,7 @@ from collections.abc import Callable
 import streamlit as st
 
 from agentic_automl.config import ManagedWorkspace, load_app_settings
+from agentic_automl.llm import HttpTransport, LLMSettings, OllamaProvider, ReadinessReport
 from agentic_automl.ui.backend import WorkspaceBackendService
 from agentic_automl.ui.views import (
     render_artifact_page,
@@ -26,8 +27,43 @@ PAGES = (
 )
 
 
-def create_default_backend() -> WorkspaceBackendService:
-    """Create a local-first WorkspaceBackendService from F1 settings."""
+def resolve_startup_llm_provider(
+    llm_settings: LLMSettings | None = None,
+    *,
+    transport: HttpTransport | None = None,
+) -> tuple[OllamaProvider | None, ReadinessReport | None]:
+    """Perform a non-blocking F2 readiness check returning OllamaProvider when ready else None."""
+    try:
+        settings = llm_settings if llm_settings is not None else LLMSettings()
+        provider = OllamaProvider(settings, transport=transport)
+        report = provider.check_readiness(force_refresh=True)
+        if report.is_ready:
+            return provider, report
+        return None, report
+    except Exception:  # noqa: BLE001
+        return None, None
+
+
+def _format_llm_status_caption(
+    provider: OllamaProvider | None,
+    report: ReadinessReport | None,
+) -> str:
+    if provider is not None and report is not None and report.is_ready:
+        return f"LLM: Ollama (`{report.configured_model}`) ready"
+    if report is not None:
+        return (
+            "LLM: Fallback (deterministic — Ollama "
+            f"{report.runtime_status.value}/{report.model_availability.value})"
+        )
+    return "LLM: Fallback (deterministic — local LLM unavailable)"
+
+
+def create_default_backend(
+    *,
+    llm_settings: LLMSettings | None = None,
+    transport: HttpTransport | None = None,
+) -> WorkspaceBackendService:
+    """Create a local-first WorkspaceBackendService with non-blocking Ollama auto-wiring."""
     env_root = os.environ.get("AGENTIC_AUTOML_WORKSPACE_ROOT")
     if env_root:
         workspace = ManagedWorkspace(env_root)
@@ -35,7 +71,10 @@ def create_default_backend() -> WorkspaceBackendService:
         settings = load_app_settings()
         workspace = ManagedWorkspace(settings.workspace_root)
     workspace.ensure_root()
-    return WorkspaceBackendService(workspace)
+    provider, report = resolve_startup_llm_provider(llm_settings, transport=transport)
+    backend = WorkspaceBackendService(workspace, llm_provider=provider)
+    backend.startup_llm_caption = _format_llm_status_caption(provider, report)
+    return backend
 
 
 def run_streamlit_app(
@@ -54,6 +93,10 @@ def run_streamlit_app(
     idx = PAGES.index(default_page) if default_page in PAGES else 0
     selected_page = st.sidebar.radio("Navigation", PAGES, index=idx, key="sidebar_nav_radio")
     st.session_state["nav_page"] = selected_page
+
+    llm_caption = getattr(backend, "startup_llm_caption", None)
+    if llm_caption:
+        st.sidebar.caption(llm_caption)
 
     active_run = st.session_state.get("selected_run_id")
     if active_run:
